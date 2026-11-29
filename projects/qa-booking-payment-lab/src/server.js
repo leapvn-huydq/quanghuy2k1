@@ -76,12 +76,16 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
         const event={eventId:'demo_'+randomUUID(),orderId:order.id,amount:order.amount,status:json.status};
         return send(res,200,travel.pay(event,JSON.stringify(event)));
       }
-      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend))?$/.exec(url.pathname);
+      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend|topup|consume|expire|withdraw))?$/.exec(url.pathname);
       if (travelMatch) {
         const [,id,action]=travelMatch;
         if (req.method==='GET' && !action) return send(res,200,travel.get(id));
         if (req.method==='POST' && action==='cancel') return send(res,200,travel.cancel(id));
         if (req.method==='POST' && action==='refund') return send(res,200,travel.refund(id));
+        if (req.method==='POST' && action==='topup') return send(res,200,travel.topup(id,(await readBody(req)).json));
+        if (req.method==='POST' && action==='consume') return send(res,200,travel.consume(id,(await readBody(req)).json));
+        if (req.method==='POST' && action==='expire') return send(res,200,travel.expire(id));
+        if (req.method==='POST' && action==='withdraw') return send(res,200,travel.withdraw(id));
         if (req.method==='POST' && action==='activate') return send(res,200,travel.activate(id));
         if (req.method==='GET' && action==='usage') return send(res,200,travel.usage(id));
         if (req.method==='POST' && action==='amend') return send(res,200,travel.amend(id,(await readBody(req)).json));

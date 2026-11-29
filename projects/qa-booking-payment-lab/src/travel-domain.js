@@ -156,10 +156,39 @@ class TravelDomain {
     o.status='ACTIVATED';o.fulfillment.activatedAt=new Date().toISOString();
     return clone(o);
   }
+  topup(id,payload) {
+    const o=this.record(id).order;
+    if(o.type!=='esim'||o.status!=='ACTIVATED')fail(409,'invalid_status_transition');
+    if(!payload||!integer(payload.gb,1,10)||typeof payload.reference!=='string'||!/^DEMO-[A-Z0-9-]{1,24}$/.test(payload.reference))fail(400,'invalid_topup');
+    const ledger=o.fulfillment.topups??={};
+    if(Object.hasOwn(ledger,payload.reference)){
+      if(ledger[payload.reference]!==payload.gb)fail(409,'topup_reference_conflict');
+      return clone(o);
+    }
+    ledger[payload.reference]=payload.gb;
+    return clone(o);
+  }
+  consume(id,payload) {
+    const o=this.record(id).order;
+    const usage=this.usage(id);
+    if(!payload||!integer(payload.gb,1,usage.remainingGb))fail(400,'invalid_usage');
+    o.fulfillment.consumedGb=(o.fulfillment.consumedGb||0)+payload.gb;
+    return this.usage(id);
+  }
+  expire(id) {
+    const o=this.record(id).order;
+    if(o.type!=='esim'||o.status!=='ACTIVATED')fail(409,'invalid_status_transition');
+    o.status='EXPIRED';return clone(o);
+  }
+  withdraw(id) {
+    const o=this.record(id).order;
+    if(o.type!=='visa'||o.status!=='SUBMITTED')fail(409,'invalid_status_transition');
+    o.status='WITHDRAWN';return clone(o);
+  }
   usage(id) {
     const o=this.record(id).order;
     if(o.type!=='esim'||o.status!=='ACTIVATED')fail(409,'invalid_status_transition');
-    return {orderId:id,remainingGb:o.details.dataGb*o.quantity,validityDays:o.details.validityDays};
+    return {orderId:id,remainingGb:o.details.dataGb*o.quantity+Object.values(o.fulfillment.topups||{}).reduce((a,b)=>a+b,0)-(o.fulfillment.consumedGb||0),validityDays:o.details.validityDays};
   }
   amend(id,payload) {
     const r=this.record(id),o=r.order;

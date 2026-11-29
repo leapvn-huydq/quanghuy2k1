@@ -7,7 +7,7 @@ const projectRoot = path.resolve(__dirname, '..');
 const reportsDir = path.join(projectRoot, 'reports');
 mkdirSync(reportsDir, { recursive: true });
 const start = new Date();
-const suite = spawnSync(process.execPath, ['--test', '--test-reporter=spec', 'tests/api/booking.test.js', 'tests/api/payment.test.js', 'tests/api/partner.test.js', 'tests/api/travel.test.js', 'tests/domain/domain.test.js'], { cwd: projectRoot, encoding: 'utf8', timeout: 120000 });
+const suite = spawnSync(process.execPath, ['--test', '--test-reporter=spec', 'tests/api/booking.test.js', 'tests/api/payment.test.js', 'tests/api/partner.test.js', 'tests/api/travel.test.js', 'tests/api/after-sales.test.js', 'tests/domain/domain.test.js'], { cwd: projectRoot, encoding: 'utf8', timeout: 120000 });
 const output = `${suite.stdout || ''}${suite.stderr || ''}`;
 process.stdout.write(output);
 writeFileSync(path.join(reportsDir, 'last-run.txt'), output, 'utf8');

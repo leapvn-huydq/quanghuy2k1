@@ -2,7 +2,7 @@
 
 **Manual, API, UI Automation & AI-Assisted Testing**
 
-### Booking & Payment QA Lab
+### B2C Travel & Services QA Lab
 
 [![QA CI](https://github.com/leapvn-huydq/quanghuy2k1/actions/workflows/qa-portfolio-ci.yml/badge.svg?branch=main)](https://github.com/leapvn-huydq/quanghuy2k1/actions/workflows/qa-portfolio-ci.yml)
 
@@ -65,7 +65,7 @@ Read [System architecture and business rules](docs/architecture.md) for the stat
 
 ## Quick start
 
-Requirements: **Node.js 20+**; API tests have **no external package dependency**.
+Requirements: **Node.js 22+**; API tests have **no external package dependency**.
 
 ```bash
 # Run local mock app
@@ -157,3 +157,7 @@ Email: [duonghuy0304@gmail.com](mailto:duonghuy0304@gmail.com)
 ---
 
 *Original fictional project. Built to demonstrate testing method, not access to any client code or live production system.*
+
+## Multi-product extension
+
+Open `/travel` for Hotel, eSIM, Visa and Tour. See [96-case catalog](docs/b2c-test-cases/README.md). Run `node scripts/catalog-runner.js` for mapped API checks and explicit blocked/unautomated results. Top-up references and expiry are synthetic controls, not real payment or carrier integrations. The historical flight-only counts above describe the original baseline; see CI for current execution evidence.

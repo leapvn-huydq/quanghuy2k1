@@ -34,12 +34,16 @@ jobs:
           node-version: '22'
       - run: npm run lint
       - run: npm run test:report
+      - name: Execute mapped manual catalog cases
+        run: node scripts/catalog-runner.js
       - name: Upload native report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: qa-portfolio-api-evidence
-          path: projects/qa-booking-payment-lab/reports/last-run.*
+          path: |
+            projects/qa-booking-payment-lab/reports/last-run.*
+            projects/qa-booking-payment-lab/reports/catalog-run.*
           retention-days: 30
   playwright-ui:
     name: Browser regression (${{ matrix.browser }})
