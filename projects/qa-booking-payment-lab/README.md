@@ -1,4 +1,12 @@
-# QA Automation Portfolio - Booking & Payment Quality Lab
+# End-to-End QA Engineering Portfolio
+
+**Manual, API, UI Automation & AI-Assisted Testing**
+
+### Booking & Payment QA Lab
+
+[![QA CI](https://github.com/leapvn-huydq/quanghuy2k1/actions/workflows/qa-portfolio-ci.yml/badge.svg?branch=main)](https://github.com/leapvn-huydq/quanghuy2k1/actions/workflows/qa-portfolio-ci.yml)
+
+[CI evidence & demo screenshot](https://github.com/leapvn-huydq/quanghuy2k1/actions) · [Test plan](docs/test-plan.md) · [Traceability](docs/traceability.md)
 
 **Duong Quang Huy** | QA/QC Engineer | Manual QA, API Testing, Playwright, CI and AI-enabled QC workflows
 
@@ -6,7 +14,7 @@
 
 ## Project description
 
-A local-only travel booking sandbox, built from scratch for **end-to-end quality assurance practice**. It includes a realistic but simplified booking lifecycle, mock partner responses, synthetic payment callbacks with HMAC validation, an interactive browser UI, **55 verified automated API/domain tests**, **8 Playwright browser scenarios**, and QA deliverables from requirement analysis through release sign-off. AI workflow examples show how Cursor, Claude Code, rules, skills and MCP can assist a human QC engineer without replacing validation.
+A local-only travel booking sandbox, built from scratch for **end-to-end quality assurance practice**. It includes a realistic but simplified booking lifecycle, mock partner responses, synthetic payment callbacks with HMAC validation, an interactive browser UI, **55 verified automated API/domain tests**, **10 Playwright Test scenarios**, and QA deliverables from requirement analysis through release sign-off. AI workflow examples show how Cursor, Claude Code, rules, skills and MCP can assist a human QC engineer without replacing validation.
 
 **Suggested GitHub repository description:**
 
@@ -19,8 +27,8 @@ A local-only travel booking sandbox, built from scratch for **end-to-end quality
 | Scope | Fictional flight booking, payment callback, refund/cancel and partner API failure testing |
 | Manual QA | Business rules, test plan, scenario matrix, test case catalog, risk analysis, defect and release documents |
 | API and domain regression | **55/55 PASS**, executed with Node.js built-in test runner (local verification) |
-| UI automation | **8/8 Playwright tests PASS** in GitHub Actions (Ubuntu 24.04); browser suite runs against the local mock only |
-| Technologies | JavaScript, Node.js 20+, Playwright, REST/JSON, HMAC SHA-256, GitHub Actions |
+| UI automation | 10 authored scenarios; Chromium, Firefox, WebKit; see current CI for verified status |
+| Technologies | JavaScript, Node.js 22+, Playwright, REST/JSON, HMAC SHA-256, GitHub Actions |
 | AI workflow | Cursor project rules, two reusable Cursor skills, Claude Code instructions, MCP example (no secrets) |
 | Infrastructure | Localhost HTTP API and in-memory storage; no external APIs, credentials or paid services |
 
@@ -80,14 +88,24 @@ npm run lint
 **UI automation requires Playwright** and a browser runtime:
 
 ```bash
-npm install
-npx playwright install chromium
+npm ci
+npx playwright install --with-deps chromium firefox webkit
 npm run test:ui
+npm run report:ui
 ```
 
-For environments where Chromium is installed separately, set `CHROMIUM_EXECUTABLE` to the executable path and run `npm run test:ui`. No actual airline/payment provider is called. Playwright test scripts run a fresh ephemeral server per test, so test data does not leak between scenarios.
+For environments where Chromium is installed separately, set `CHROMIUM_EXECUTABLE` to the executable path and run `npm run test:ui -- --project=chromium`. No actual airline/payment provider is called. Playwright test scripts run a fresh ephemeral server per test, so test data does not leak between scenarios.
 
 GitHub Actions for this profile repository is defined at [the repository-root workflow](../../.github/workflows/qa-portfolio-ci.yml) and is **not scheduled**; it runs on pushes, pull requests and manual invocation, using only the synthetic test system.
+
+## Automation framework v2
+
+- `tests/pages/`: page objects for reusable booking actions and stable locators.
+- `tests/fixtures/`: isolated localhost server for each UI test.
+- `playwright.config.js`: Chromium, Firefox and WebKit, zero retries, HTML/JUnit reports, failure screenshot, trace and video.
+- `npm run test:stability`: Chromium scenarios repeated three times without retries.
+- `npm run demo:screenshot`: captures a real synthetic paid-booking screen to `reports/demo-booking.png`. CI uploads it with the browser evidence.
+- Recovery and offer-loading tests cover delayed responses and payment status reconciliation.
 
 ## Manual QA documentation
 
@@ -128,7 +146,7 @@ This original demo translates areas from my QA work into a **safe and shareable 
 - No persistent database or production-ready authentication; every test runs against an in-memory sandbox.
 - Refund is a **synthetic status transition**, not a gateway refund or bank transfer.
 - This is a teaching/portfolio system, not a commerce platform.
-- Verified in [GitHub Actions CI](https://github.com/leapvn-huydq/quanghuy2k1/actions/runs/45923262100): **55/55 API/domain checks and 8/8 Playwright UI checks passed** on Ubuntu 24.04. This does not establish production readiness or coverage of external providers.
+- Historical v1 baseline verified in [GitHub Actions CI](https://github.com/leapvn-huydq/quanghuy2k1/actions/runs/45923262100): **55/55 API/domain checks and 8/8 Playwright UI checks passed** on Ubuntu 24.04. This does not establish production readiness or coverage of external providers.
 
 ## Author and contact
 

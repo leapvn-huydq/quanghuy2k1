@@ -17,8 +17,12 @@ Prioritize high-risk repeatable flows: booking creation, fare tampering, payment
 | --- | --- | --- | --- |
 | API smoke | `npm run test:smoke` | Quick health, offer, booking, payment, partner | Scripted, included in larger verified API suite |
 | API/domain regression | `npm run test:api` | Broad validation and negative coverage | 55 tests passed locally |
-| Browser UI | `npm run test:ui` | UI flows and visible state assertions | 8 authored; needs browser-permitted runtime |
+| Browser UI | `npm run test:ui` | UI flows and visible state assertions | 10 authored; current results in GitHub Actions |
 | Full | `npm test` | API plus browser | Depends on Playwright environment; not claimed verified |
+
+## Browser execution and evidence
+
+Use `npm ci`, install Playwright browsers, then run `npm run test:ui`. Each scenario gets a fresh server and browser context. Page objects isolate selectors and repetitive actions. Chromium, Firefox and WebKit run in separate CI jobs; HTML/JUnit and failure trace, screenshot and video are uploaded. `npm run test:stability` repeats Chromium three times with retries disabled. Do not interpret this as proof of zero flakiness.
 
 ## Maintainability standards
 

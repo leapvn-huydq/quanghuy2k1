@@ -8,7 +8,8 @@ This is a **personal fictional QA sandbox**, NOT a customer repository. Never in
 - `src/server.js`: local-only API and static assets.
 - `src/public/`: demo UI, contains no live integration.
 - `tests/api/`, `tests/domain/`: 55 verified tests in Node test runner; `npm run test:api`.
-- `tests/ui/`: 8 Playwright browser tests; `npm install && npx playwright install chromium && npm run test:ui`.
+- `tests/ui/`: 10 Playwright Test scenarios; `npm ci && npx playwright install chromium firefox webkit && npm run test:ui`.
+- `tests/pages/`, `tests/fixtures/`: page objects and per-test servers. Use web-first assertions, no arbitrary sleeps, and review HTML/trace on failure.
 - `docs/requirements.md`: source of truth for fictional acceptance criteria.
 - `docs/test-case-matrix.md`: generated inventory; refresh using `node scripts/generate-case-matrix.js`.
 - `docs/test-execution-report.md`: only write verified outcomes, distinguishing API vs browser.

@@ -8,7 +8,8 @@ const catalog = [
   ['Payment and webhook', 'tests/api/payment.test.js'],
   ['Partner integration', 'tests/api/partner.test.js'],
   ['Domain unit', 'tests/domain/domain.test.js'],
-  ['Playwright UI', 'tests/ui/booking-flow.test.js'],
+  ['Playwright UI', 'tests/ui/booking-flow.spec.js'],
+  ['Offer loading', 'tests/ui/offer-loading.spec.js'],
 ];
 const rules = {
   API: 'BR-18', OFF: 'BR-01', BOOK: 'BR-02 / BR-04', PAY: 'BR-07 / BR-09',
@@ -20,7 +21,7 @@ for (const [title, file] of catalog) {
   const code = readFileSync(path.join(root, file), 'utf8');
   const found = [...code.matchAll(/(?:\btc|\bui|\btest)\('(?<id>TC-[A-Z]+-\d+)(?: \|)?',\s*'(?<title>[^']+)'/g)];
   // Unit tests use test('TC-UNIT-001 | description') single literal.
-  const units = [...code.matchAll(/\btest\('(TC-UNIT-\d+) \| ([^']+)'/g)].map(x => ({ id: x[1], title: x[2] }));
+  const units = [...code.matchAll(/\btest\('(TC-[A-Z]+-\d+) \| ([^']+)'/g)].map(x => ({ id: x[1], title: x[2] }));
   const rows = [...found.map(x => x.groups), ...units];
   const seen = new Set();
   const unique = rows.filter(r => !seen.has(r.id) && seen.add(r.id));

@@ -1,4 +1,8 @@
-# Hi, I'm Duong Quang Huy
+# Duong Quang Huy | QA/QC Engineer
+
+## End-to-End QA Engineering Portfolio — Manual, API, UI Automation & AI-Assisted Testing
+
+[![QA CI](https://github.com/leapvn-huydq/quanghuy2k1/actions/workflows/qa-portfolio-ci.yml/badge.svg?branch=main)](https://github.com/leapvn-huydq/quanghuy2k1/actions/workflows/qa-portfolio-ci.yml)
 
 **QA/QC Engineer | Manual Testing | API & UI Automation | AI-enabled QA Workflows**
 
@@ -27,11 +31,11 @@ A local-only test environment with booking, cancellation, mock payment callbacks
 | Area | Scope |
 | --- | --- |
 | Business rules | Offer, booking, inventory, payment, cancel and refund state transitions |
-| Automation | **55/55 API/domain tests + 8/8 Playwright UI tests passed on GitHub Actions** |
+| Automation | 55 native API/domain cases; 10 Playwright Test scenarios across Chromium, Firefox and WebKit |
 | Manual QA evidence | Test plan, scenarios, test cases, defect template, RTM, execution and release report |
 | Process improvements | Cursor rules/skills, Claude Code instructions and optional MCP sample |
 
-> CI verified **55/55 API/domain tests and 8/8 Playwright UI tests** on Ubuntu 24.04 ([successful run](https://github.com/leapvn-huydq/quanghuy2k1/actions/runs/45923262100)). Earlier UI tests were blocked by the original execution environment; no airline, gateway, or customer systems are accessed.
+> Historical v1 baseline: CI verified **55/55 API/domain tests and 8/8 Playwright UI tests** on Ubuntu 24.04 ([successful run](https://github.com/leapvn-huydq/quanghuy2k1/actions/runs/45923262100)). For current v2 execution results, see [CI runs](https://github.com/leapvn-huydq/quanghuy2k1/actions). No airline, gateway, or customer systems are accessed.
 
 [Explore source, setup and documentation](projects/qa-booking-payment-lab/README.md)
 
