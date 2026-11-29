@@ -1,0 +1,161 @@
+'use strict';
+
+const { randomUUID, createHash } = require('node:crypto');
+const { ApiError } = require('./domain');
+
+const DAY = 86400000;
+const TYPES = ['hotel', 'esim', 'visa', 'tour'];
+const CATALOG = Object.freeze([
+  { id:'HOTEL-DAD-01', type:'hotel', name:'Coastal Demo Hotel', destination:'Da Nang', unitPrice:850000, unit:'room/night', capacity:3, windowStart:'2027-03-01', windowEnd:'2027-04-01', maxGuestsPerRoom:2 },
+  { id:'HOTEL-HAN-01', type:'hotel', name:'Old Quarter Demo Stay', destination:'Ha Noi', unitPrice:650000, unit:'room/night', capacity:2, windowStart:'2027-03-01', windowEnd:'2027-04-01', maxGuestsPerRoom:2 },
+  { id:'ESIM-JP-01', type:'esim', name:'Japan 5 GB / 7 days', destination:'Japan', unitPrice:180000, unit:'plan', capacity:5, dataGb:5, validityDays:7 },
+  { id:'ESIM-KR-01', type:'esim', name:'Korea 10 GB / 15 days', destination:'South Korea', unitPrice:320000, unit:'plan', capacity:5, dataGb:10, validityDays:15 },
+  { id:'VISA-JP-01', type:'visa', name:'Japan tourist application assistance', destination:'Japan', unitPrice:900000, unit:'application', capacity:8, visaType:'tourist' },
+  { id:'VISA-AU-01', type:'visa', name:'Australia visitor application assistance', destination:'Australia', unitPrice:1400000, unit:'application', capacity:6, visaType:'visitor' },
+  { id:'TOUR-HALONG-01', type:'tour', name:'Ha Long Bay demo day tour', destination:'Ha Long', unitPrice:1100000, unit:'guest', capacity:4, departure:'2027-03-20' },
+  { id:'TOUR-HOIAN-01', type:'tour', name:'Hoi An demo walking tour', destination:'Hoi An', unitPrice:450000, unit:'guest', capacity:6, departure:'2027-03-21' },
+].map(Object.freeze));
+
+function fail(status, code) { throw new ApiError(status, code); }
+function integer(n, min, max) { return Number.isSafeInteger(n) && n >= min && n <= max; }
+function date(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(400, 'invalid_date');
+  const time = Date.parse(value + 'T00:00:00Z');
+  if (!Number.isFinite(time) || new Date(time).toISOString().slice(0,10) !== value) fail(400,'invalid_date');
+  return time;
+}
+const clone = value => structuredClone(value);
+
+class TravelDomain {
+  constructor() {
+    this.stock = new Map();
+    this.orders = new Map();
+    this.events = new Map();
+  }
+
+  product(id) {
+    const p = CATALOG.find(x => x.id === id);
+    if (!p) fail(404, 'product_not_found');
+    return p;
+  }
+
+  list(type, query='') {
+    if (type && !TYPES.includes(type)) fail(400,'invalid_product_type');
+    if (typeof query !== 'string' || query.length > 80) fail(400,'invalid_search');
+    const q = query.trim().toLowerCase();
+    return CATALOG.filter(p => (!type || p.type === type) &&
+      (!q || (p.name + ' ' + p.destination).toLowerCase().includes(q)))
+      .map(p => ({ ...p, currency:'VND' }));
+  }
+
+  available(key, capacity) {
+    return this.stock.get(key) ?? capacity;
+  }
+
+  calculate(payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) fail(400,'invalid_order');
+    const p = this.product(payload.productId);
+    const quantity = payload.quantity;
+    if (!integer(quantity,1,6)) fail(400,'invalid_quantity');
+    let keys = [p.id], details = {}, multiplier = 1;
+    if (p.type === 'hotel') {
+      const start=date(payload.checkIn), end=date(payload.checkOut);
+      const nights=(end-start)/DAY;
+      if (!integer(nights,1,14) || start<date(p.windowStart) || end>date(p.windowEnd)) fail(400,'invalid_stay');
+      if (!integer(payload.guests,1,quantity*p.maxGuestsPerRoom)) fail(400,'invalid_occupancy');
+      keys = Array.from({length:nights},(_,i)=>p.id+':'+new Date(start+i*DAY).toISOString().slice(0,10));
+      details = { checkIn:payload.checkIn,checkOut:payload.checkOut,nights,guests:payload.guests };
+      multiplier = nights;
+    } else if (p.type === 'esim') {
+      if (payload.compatible !== true) fail(400,'device_compatibility_required');
+      details = { dataGb:p.dataGb,validityDays:p.validityDays };
+    } else if (p.type === 'visa') {
+      if (payload.documentsReady !== true) fail(400,'document_checklist_required');
+      details = { visaType:p.visaType,documentsReady:true };
+    } else {
+      if (payload.departure !== p.departure) fail(400,'invalid_departure');
+      details = { departure:p.departure };
+    }
+    const available = Math.min(...keys.map(k=>this.available(k,p.capacity)));
+    if (quantity>available) fail(409,'insufficient_inventory');
+    return { p, keys, quote:{ productId:p.id,type:p.type,quantity,unitPrice:p.unitPrice,amount:p.unitPrice*quantity*multiplier,currency:'VND',available,details } };
+  }
+
+  quote(payload) { return this.calculate(payload).quote; }
+
+  create(payload) {
+    const {p,keys,quote} = this.calculate(payload);
+    // Synthetic customer identifier only; no real documents, passport, phone or card data.
+    if (typeof payload.customerRef !== 'string' || !/^DEMO-[A-Z0-9-]{1,24}$/.test(payload.customerRef)) fail(400,'synthetic_customer_required');
+    const order = { id:randomUUID(), ...quote, customerRef:payload.customerRef, status:'PENDING_PAYMENT', fulfillment:null };
+    delete order.available;
+    for (const key of keys) this.stock.set(key,this.available(key,p.capacity)-quote.quantity);
+    this.orders.set(order.id,{order,keys,reserved:true,capacity:p.capacity});
+    return clone(order);
+  }
+
+  record(id) {
+    const found=this.orders.get(id);
+    if (!found) fail(404,'order_not_found');
+    return found;
+  }
+
+  get(id) { return clone(this.record(id).order); }
+
+  release(record) {
+    if (!record.reserved) return;
+    for (const key of record.keys) this.stock.set(key,this.available(key,record.capacity)+record.order.quantity);
+    record.reserved=false;
+  }
+
+  pay(event, raw) {
+    if (!event || typeof event !== 'object' || Array.isArray(event) ||
+        typeof event.eventId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(event.eventId) ||
+        typeof event.orderId !== 'string' || !Number.isSafeInteger(event.amount) ||
+        !['PAID','FAILED'].includes(event.status)) fail(400,'invalid_payment_event');
+    const hash=createHash('sha256').update(raw).digest('hex');
+    if (this.events.has(event.eventId)) {
+      if (this.events.get(event.eventId)!==hash) fail(409,'event_id_conflict');
+      return { processed:false,duplicate:true };
+    }
+    const record=this.record(event.orderId), order=record.order;
+    if (event.amount!==order.amount) fail(422,'amount_mismatch');
+    if (order.status!=='PENDING_PAYMENT') fail(409,'invalid_status_transition');
+    if (event.status==='FAILED') {
+      order.status='PAYMENT_FAILED';
+      this.release(record);
+    } else if (order.type==='esim') {
+      order.status='ISSUED';
+      order.fulfillment={ kind:'synthetic-esim-reference', reference:'DEMO-ESIM-'+order.id, quantity:order.quantity };
+    } else if (order.type==='visa') {
+      order.status='SUBMITTED';
+      order.fulfillment={ kind:'synthetic-application-reference',reference:'DEMO-VISA-'+order.id };
+    } else {
+      order.status='CONFIRMED';
+      order.fulfillment={ kind:'synthetic-booking-reference',reference:'DEMO-BOOKING-'+order.id };
+    }
+    this.events.set(event.eventId,hash);
+    return { processed:true,duplicate:false,order:clone(order) };
+  }
+
+  cancel(id) {
+    const r=this.record(id);
+    if (!['PENDING_PAYMENT','PAYMENT_FAILED'].includes(r.order.status)) fail(409,'invalid_status_transition');
+    r.order.status='CANCELLED';this.release(r);return clone(r.order);
+  }
+
+  refund(id) {
+    const r=this.record(id);
+    if (r.order.status!=='CONFIRMED' || !['hotel','tour'].includes(r.order.type)) fail(409,'refund_not_allowed');
+    r.order.status='REFUNDED';this.release(r);return clone(r.order);
+  }
+
+  reviewVisa(id, decision) {
+    const r=this.record(id);
+    if (r.order.type!=='visa' || r.order.status!=='SUBMITTED') fail(409,'invalid_status_transition');
+    if (!['APPROVED','REJECTED'].includes(decision)) fail(400,'invalid_demo_decision');
+    r.order.status=decision;
+    return clone(r.order);
+  }
+}
+module.exports={ TravelDomain };

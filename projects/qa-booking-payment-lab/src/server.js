@@ -6,11 +6,16 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { ApiError, DemoBookingDomain, signPayload, verifySignature } = require('./domain');
 
+const { TravelDomain } = require('./travel-domain');
+
 const MAX_BODY_BYTES = 32 * 1024;
 const PUBLIC_FILES = Object.freeze({
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+  '/travel': ['travel.html', 'text/html; charset=utf-8'],
+  '/travel.js': ['travel.js', 'application/javascript; charset=utf-8'],
+  '/travel.css': ['travel.css', 'text/css; charset=utf-8'],
 });
 
 function send(res, status, data) {
@@ -33,6 +38,7 @@ async function readBody(req) {
 
 function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
   const domain = new DemoBookingDomain();
+  const travel = new TravelDomain();
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
@@ -44,6 +50,39 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
       }
       if (req.method === 'GET' && url.pathname === '/health') {
         return send(res, 200, { status: 'ok', system: 'synthetic-qa-booking-demo' });
+      }
+      // Separate multi-product sandbox; original flight API remains unchanged.
+      if (req.method === 'GET' && url.pathname === '/api/travel/products') {
+        return send(res,200,{products:travel.list(url.searchParams.get('type'),url.searchParams.get('q') || '')});
+      }
+      if (req.method === 'POST' && url.pathname === '/api/travel/quote') {
+        return send(res,200,travel.quote((await readBody(req)).json));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/travel/orders') {
+        return send(res,201,travel.create((await readBody(req)).json));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/travel/payments/webhook') {
+        const {raw,json}=await readBody(req);
+        if (!verifySignature(raw,req.headers['x-demo-signature'],webhookSecret)) throw new ApiError(401,'invalid_signature');
+        return send(res,200,travel.pay(json,raw));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/travel/demo/payment') {
+        const {json}=await readBody(req);
+        if (!json || !['PAID','FAILED'].includes(json.status) || typeof json.orderId !== 'string') throw new ApiError(400,'invalid_demo_payment');
+        const order=travel.get(json.orderId);
+        const event={eventId:'demo_'+randomUUID(),orderId:order.id,amount:order.amount,status:json.status};
+        return send(res,200,travel.pay(event,JSON.stringify(event)));
+      }
+      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review))?$/.exec(url.pathname);
+      if (travelMatch) {
+        const [,id,action]=travelMatch;
+        if (req.method==='GET' && !action) return send(res,200,travel.get(id));
+        if (req.method==='POST' && action==='cancel') return send(res,200,travel.cancel(id));
+        if (req.method==='POST' && action==='refund') return send(res,200,travel.refund(id));
+        if (req.method==='POST' && action==='review') {
+          const {json}=await readBody(req);
+          return send(res,200,travel.reviewVisa(id,json?.decision));
+        }
       }
       if (req.method === 'GET' && url.pathname === '/api/offers') {
         const scenario = url.searchParams.get('scenario') || 'success';
