@@ -41,7 +41,7 @@
         <form id="booking-form" data-testid="booking-form" novalidate>
           <div class="field-grid"><label>First name<input name="firstName" id="first-name" data-testid="first-name" placeholder="An" autocomplete="off" required maxlength="60"></label><label>Last name<input name="lastName" id="last-name" data-testid="last-name" placeholder="Nguyen" autocomplete="off" required maxlength="60"></label></div>
           <label>Email address<input name="email" id="email" data-testid="email" type="email" placeholder="an@example.test" autocomplete="off" required></label>
-          <button class="button primary" id="create-booking" data-testid="create-booking" type="submit">Create test booking <span>→</span></button>
+          <button class="button primary" id="create-booking" data-testid="create-booking" type="submit" disabled>Create test booking <span>→</span></button>
         </form>
         <div class="separator"></div>
         <p class="kicker">03 / STATE TRANSITIONS</p>
@@ -52,6 +52,7 @@
           <button type="button" class="button secondary" data-testid="pay-failed" id="pay-failed" disabled>Simulate failed</button>
           <button type="button" class="button tertiary" data-testid="cancel-booking" id="cancel-booking" disabled>Cancel booking</button>
           <button type="button" class="button tertiary" data-testid="refund-booking" id="refund-booking" disabled>Simulate refund</button>
+          <button type="button" class="button tertiary" id="refresh-booking" data-testid="refresh-booking" disabled>Refresh booking status</button>
         </div>
         <div class="feedback" id="feedback" data-testid="feedback" role="status" aria-live="polite">Ready to test. Create a booking to begin.</div>
       </section>
