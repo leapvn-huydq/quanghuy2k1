@@ -8,6 +8,7 @@ const { ApiError, DemoBookingDomain, signPayload, verifySignature } = require('.
 
 const { TravelDomain } = require('./travel-domain');
 
+const {partnerResponse}=require('./partner-mock');
 const MAX_BODY_BYTES = 32 * 1024;
 const PUBLIC_FILES = Object.freeze({
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -53,13 +54,15 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
       }
       // Separate multi-product sandbox; original flight API remains unchanged.
       if (req.method === 'GET' && url.pathname === '/api/travel/products') {
-        return send(res,200,{products:travel.list(url.searchParams.get('type'),url.searchParams.get('q') || '')});
+        return send(res,200,await partnerResponse(url.searchParams.get('scenario') || 'success',{products:travel.list(url.searchParams.get('type'),url.searchParams.get('q') || '')}));
       }
       if (req.method === 'POST' && url.pathname === '/api/travel/quote') {
         return send(res,200,travel.quote((await readBody(req)).json));
       }
       if (req.method === 'POST' && url.pathname === '/api/travel/orders') {
-        return send(res,201,travel.create((await readBody(req)).json));
+        const {json}=await readBody(req);
+        await partnerResponse(url.searchParams.get('scenario') || 'success',null);
+        return send(res,201,travel.create(json));
       }
       if (req.method === 'POST' && url.pathname === '/api/travel/payments/webhook') {
         const {raw,json}=await readBody(req);
@@ -73,12 +76,15 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
         const event={eventId:'demo_'+randomUUID(),orderId:order.id,amount:order.amount,status:json.status};
         return send(res,200,travel.pay(event,JSON.stringify(event)));
       }
-      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review))?$/.exec(url.pathname);
+      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend))?$/.exec(url.pathname);
       if (travelMatch) {
         const [,id,action]=travelMatch;
         if (req.method==='GET' && !action) return send(res,200,travel.get(id));
         if (req.method==='POST' && action==='cancel') return send(res,200,travel.cancel(id));
         if (req.method==='POST' && action==='refund') return send(res,200,travel.refund(id));
+        if (req.method==='POST' && action==='activate') return send(res,200,travel.activate(id));
+        if (req.method==='GET' && action==='usage') return send(res,200,travel.usage(id));
+        if (req.method==='POST' && action==='amend') return send(res,200,travel.amend(id,(await readBody(req)).json));
         if (req.method==='POST' && action==='review') {
           const {json}=await readBody(req);
           return send(res,200,travel.reviewVisa(id,json?.decision));

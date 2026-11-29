@@ -150,6 +150,34 @@ class TravelDomain {
     r.order.status='REFUNDED';this.release(r);return clone(r.order);
   }
 
+  activate(id) {
+    const r=this.record(id),o=r.order;
+    if(o.type!=='esim'||o.status!=='ISSUED')fail(409,'invalid_status_transition');
+    o.status='ACTIVATED';o.fulfillment.activatedAt=new Date().toISOString();
+    return clone(o);
+  }
+  usage(id) {
+    const o=this.record(id).order;
+    if(o.type!=='esim'||o.status!=='ACTIVATED')fail(409,'invalid_status_transition');
+    return {orderId:id,remainingGb:o.details.dataGb*o.quantity,validityDays:o.details.validityDays};
+  }
+  amend(id,payload) {
+    const r=this.record(id),o=r.order;
+    if(o.type!=='hotel'||o.status!=='CONFIRMED')fail(409,'invalid_status_transition');
+    if(!payload||typeof payload!=='object')fail(400,'invalid_order');
+    // Demo supports same-price date changes only; paid amount stays unchanged.
+    this.release(r);
+    let next;
+    try {
+      next=this.calculate({...payload,productId:o.productId,quantity:o.quantity,guests:o.details.guests});
+      if(next.quote.amount!==o.amount)fail(409,'price_difference_requires_payment');
+    } catch(e) {
+      for(const key of r.keys)this.stock.set(key,this.available(key,r.capacity)-o.quantity);
+      r.reserved=true;throw e;
+    }
+    for(const key of next.keys)this.stock.set(key,this.available(key,r.capacity)-o.quantity);
+    r.keys=next.keys;r.reserved=true;o.details=next.quote.details;return clone(o);
+  }
   reviewVisa(id, decision) {
     const r=this.record(id);
     if (r.order.type!=='visa' || r.order.status!=='SUBMITTED') fail(409,'invalid_status_transition');
