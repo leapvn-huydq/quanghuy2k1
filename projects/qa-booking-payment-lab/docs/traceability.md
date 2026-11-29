@@ -19,7 +19,7 @@ Trace each fictional business rule to test coverage. A test listed here is not n
 | BR-13 | Refund only after confirmation | TC-BOOK-019/020, TC-UI-005 | SC-REF-01/02 |
 | BR-14 | Appropriate HTTP failure codes | TC-BOOK-011/012/013/014/021/022, TC-PAY-010/011/012/018/019 | SC-BOOK-06 |
 | BR-15 | Partner mock failure handling | TC-PARTNER-001/002/003/004 | SC-OFF-02/03 |
-| BR-16 | UI input and action behavior | TC-UI-001..008 | SC-UI-01..05 |
+| BR-16 | UI input and action behavior | TC-UI-001..010 | SC-UI-01..05 |
 | BR-17 | Synthetic data only | Repository content review / local-only data fixture | SC-DOC-01 |
 | BR-18 | Isolated and safe test execution | TC-API-001, TC-UNIT-006, GitHub workflow review | SC-DOC-02 |
 

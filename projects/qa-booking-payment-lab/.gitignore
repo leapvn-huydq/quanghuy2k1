@@ -13,3 +13,9 @@ playwright-report/
 *.log
 
 !reports/verified-api-baseline.json
+
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+reports/*.png
+reports/*.html

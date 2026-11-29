@@ -12,6 +12,7 @@ const elements = {
   payFailed: document.querySelector('#pay-failed'),
   cancel: document.querySelector('#cancel-booking'),
   refund: document.querySelector('#refund-booking'),
+  refresh: document.querySelector('#refresh-booking'),
   create: document.querySelector('#create-booking'),
 };
 
@@ -45,7 +46,8 @@ function renderStatus() {
   elements.payFailed.disabled = busy || status !== 'PENDING_PAYMENT';
   elements.cancel.disabled = busy || !['PENDING_PAYMENT', 'PAYMENT_FAILED'].includes(status);
   elements.refund.disabled = busy || status !== 'CONFIRMED';
-  elements.create.disabled = busy;
+  elements.create.disabled = busy || !offer;
+  elements.refresh.disabled = busy || !currentBooking;
 }
 
 async function refreshOffer() {
@@ -105,6 +107,12 @@ elements.paySuccess.addEventListener('click', () => changeBooking('payment', 'PA
 elements.payFailed.addEventListener('click', () => changeBooking('payment', 'FAILED'));
 elements.cancel.addEventListener('click', () => changeBooking('cancel'));
 elements.refund.addEventListener('click', () => changeBooking('refund'));
+elements.refresh.addEventListener('click', () => withBusy(async () => {
+  if (!currentBooking) return;
+  currentBooking = await request('/api/bookings/' + encodeURIComponent(currentBooking.id));
+  await refreshOffer();
+  notify('Booking status refreshed: ' + currentBooking.status, 'success');
+}));
 
 refreshOffer().then(renderStatus).catch(error => notify(`Unable to load the mock offer: ${error.message}`, 'error'));
 renderStatus();

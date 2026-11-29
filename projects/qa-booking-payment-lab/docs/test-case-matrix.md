@@ -81,13 +81,16 @@ This document is generated from runnable test definitions using `node scripts/ge
 
 | ID | Scenario / assertion | Requirement | Source |
 | --- | --- | --- | --- |
-| TC-UI-001 | loads offer, fare and available capacity | BR-16 | `tests/ui/booking-flow.test.js` |
-| TC-UI-002 | required fields show meaningful validation feedback | BR-16 | `tests/ui/booking-flow.test.js` |
-| TC-UI-003 | create booking shows ID and PENDING_PAYMENT | BR-16 | `tests/ui/booking-flow.test.js` |
-| TC-UI-004 | successful simulated payment confirms and enables refund | BR-16 | `tests/ui/booking-flow.test.js` |
-| TC-UI-005 | refund changes booking to REFUNDED and restores seat | BR-16 | `tests/ui/booking-flow.test.js` |
-| TC-UI-006 | failed payment can be cancelled | BR-16 | `tests/ui/booking-flow.test.js` |
-| TC-UI-007 | cancel pending booking restores seat | BR-16 | `tests/ui/booking-flow.test.js` |
-| TC-UI-008 | backend rejects invalid email and UI reports response | BR-16 | `tests/ui/booking-flow.test.js` |
+| TC-UI-001 | loads offer, fare and available capacity | BR-16 | `tests/ui/booking-flow.spec.js` |
+| TC-UI-002 | required fields show meaningful validation feedback | BR-16 | `tests/ui/booking-flow.spec.js` |
+| TC-UI-003 | create booking shows ID and PENDING_PAYMENT | BR-16 | `tests/ui/booking-flow.spec.js` |
+| TC-UI-004 | successful simulated payment confirms and enables refund | BR-16 | `tests/ui/booking-flow.spec.js` |
+| TC-UI-005 | refund changes booking to REFUNDED and restores seat | BR-16 | `tests/ui/booking-flow.spec.js` |
+| TC-UI-006 | failed payment can be cancelled | BR-16 | `tests/ui/booking-flow.spec.js` |
+| TC-UI-007 | cancel pending booking restores seat | BR-16 | `tests/ui/booking-flow.spec.js` |
+| TC-UI-008 | backend rejects invalid email and UI reports response | BR-16 | `tests/ui/booking-flow.spec.js` |
 
-**Total automated scenarios authored: 63.** API/domain pass result and UI execution status are tracked separately.
+| TC-UI-009 | Recover after interrupted booking lookup | BR-16 | `tests/ui/booking-flow.spec.js` |
+| TC-UI-010 | Disable booking until offer loads | BR-16 | `tests/ui/offer-loading.spec.js` |
+
+**Total automated scenarios authored: 65.** API/domain pass result and UI execution status are tracked separately.

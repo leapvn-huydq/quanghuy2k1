@@ -7,12 +7,20 @@ const { createAppServer } = require('../../src/server');
 const SECRET = 'synthetic-local-test-secret';
 const PASSENGER = Object.freeze({ firstName: 'An', lastName: 'Nguyen', email: 'an@example.test' });
 
+// Stop accepting connections and close remaining sockets owned by this test.
+function closeServer(server) {
+  return new Promise((resolve, reject) => {
+    server.close(err => err ? reject(err) : resolve());
+    server.closeAllConnections();
+  });
+}
+
 async function withServer(run) {
   const { server } = createAppServer({ webhookSecret: SECRET });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   try { return await run(base); }
-  finally { await new Promise((resolve, reject) => server.close(err => err ? reject(err) : resolve())); }
+  finally { await closeServer(server); }
 }
 
 function post(base, route, data, headers = {}) {
@@ -42,4 +50,4 @@ async function lookup(base, id) {
   return response.json();
 }
 
-module.exports = { SECRET, PASSENGER, withServer, post, postRaw, createBooking, signatureFor, webhook, lookup };
+module.exports = { SECRET, PASSENGER, closeServer, withServer, post, postRaw, createBooking, signatureFor, webhook, lookup };
