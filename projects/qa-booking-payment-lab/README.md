@@ -161,3 +161,8 @@ Email: [duonghuy0304@gmail.com](mailto:duonghuy0304@gmail.com)
 ## Multi-product extension
 
 Open `/travel` for Hotel, eSIM, Visa and Tour. See [96-case catalog](docs/b2c-test-cases/README.md). Run `node scripts/catalog-runner.js` for mapped API checks and explicit blocked/unautomated results. Top-up references and expiry are synthetic controls, not real payment or carrier integrations. The historical flight-only counts above describe the original baseline; see CI for current execution evidence.
+
+
+### V3 extended synthetic API regression
+
+The local API adds ticket issue/void and one alternate-date reissue with a 60-second quote, server-calculated fare difference and change fee; travel partial refund and reconciliation, unused eSIM cancellation, visa checklist amendment, and optional synthetic account sessions with ownership for authenticated travel orders. Guest orders and the original flight lab remain intentionally separate legacy demo flows. Voucher is a JSON reference, not a real ticket or downloadable supplier document. All payment actions are simulated; no external calls. New tests are included in the native report. CI evidence is authoritative; no unexecuted cases are marked passed.

@@ -31,6 +31,7 @@ class TravelDomain {
     this.stock = new Map();
     this.orders = new Map();
     this.events = new Map();
+    this.ledger = new Map();
   }
 
   product(id) {
@@ -134,6 +135,7 @@ class TravelDomain {
       order.status='CONFIRMED';
       order.fulfillment={ kind:'synthetic-booking-reference',reference:'DEMO-BOOKING-'+order.id };
     }
+    if(event.status==='PAID')this.ledger.set(order.id,{captured:order.amount,refunds:[]});
     this.events.set(event.eventId,hash);
     return { processed:true,duplicate:false,order:clone(order) };
   }
@@ -147,9 +149,43 @@ class TravelDomain {
   refund(id) {
     const r=this.record(id);
     if (r.order.status!=='CONFIRMED' || !['hotel','tour'].includes(r.order.type)) fail(409,'refund_not_allowed');
+    const l=this.ledger.get(id);
+    if(!l)fail(409,'payment_not_captured');
+    const remaining=l.captured-l.refunds.reduce((sum,x)=>sum+x.amount,0);
+    if(remaining>0)l.refunds.push({reference:'FULL-'+id,amount:remaining});
     r.order.status='REFUNDED';this.release(r);return clone(r.order);
   }
 
+  partialRefund(id,payload) {
+    const r=this.record(id),l=this.ledger.get(id);
+    if(!payload||!integer(payload.amount,1,Number.MAX_SAFE_INTEGER)||typeof payload.reference!=='string'||!/^DEMO-[A-Z0-9-]{1,24}$/.test(payload.reference))fail(400,'invalid_refund');
+    if(!l||!['hotel','tour'].includes(r.order.type))fail(409,'refund_not_allowed');
+    const prior=l.refunds.find(x=>x.reference===payload.reference);
+    if(prior){if(prior.amount!==payload.amount)fail(409,'refund_reference_conflict');return {...prior,duplicate:true};}
+    if(r.order.status!=='CONFIRMED')fail(409,'refund_not_allowed');
+    const remaining=l.captured-l.refunds.reduce((sum,x)=>sum+x.amount,0);
+    if(payload.amount>remaining)fail(422,'refund_exceeds_capture');
+    const entry={reference:payload.reference,amount:payload.amount};l.refunds.push(entry);
+    if(payload.amount===remaining){r.order.status='REFUNDED';this.release(r);}
+    return {...entry,duplicate:false};
+  }
+  reconciliation(id) {
+    const o=this.record(id).order,l=this.ledger.get(id)||{captured:0,refunds:[]};
+    const refunded=l.refunds.reduce((sum,x)=>sum+x.amount,0);
+    return {orderId:id,captured:l.captured,refunded,net:l.captured-refunded,balanced:refunded<=l.captured&&(o.status==='REFUNDED'?refunded===l.captured:true)};
+  }
+  cancelUnusedEsim(id) {
+    const r=this.record(id),o=r.order;
+    if(o.type!=='esim'||o.status!=='ISSUED')fail(409,'invalid_status_transition');
+    const l=this.ledger.get(id);l.refunds.push({reference:'FULL-'+id,amount:l.captured});
+    o.status='REFUNDED';this.release(r);return clone(o);
+  }
+  amendVisa(id,payload) {
+    const o=this.record(id).order;
+    if(o.type!=='visa'||o.status!=='SUBMITTED')fail(409,'invalid_status_transition');
+    if(!payload||payload.documentsReady!==true||typeof payload.checklistReference!=='string'||!/^DEMO-[A-Z0-9-]{1,24}$/.test(payload.checklistReference))fail(400,'invalid_checklist');
+    o.details.checklistReference=payload.checklistReference;return clone(o);
+  }
   activate(id) {
     const r=this.record(id),o=r.order;
     if(o.type!=='esim'||o.status!=='ISSUED')fail(409,'invalid_status_transition');
