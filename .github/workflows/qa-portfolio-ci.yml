@@ -77,6 +77,7 @@ jobs:
             projects/qa-booking-payment-lab/playwright-report/
             projects/qa-booking-payment-lab/test-results/
             projects/qa-booking-payment-lab/reports/ui-junit.xml
+            projects/qa-booking-payment-lab/reports/ui-results.json
             projects/qa-booking-payment-lab/reports/demo-booking.png
           retention-days: 30
   stability:
@@ -102,4 +103,5 @@ jobs:
             projects/qa-booking-payment-lab/playwright-report/
             projects/qa-booking-payment-lab/test-results/
             projects/qa-booking-payment-lab/reports/ui-junit.xml
+            projects/qa-booking-payment-lab/reports/ui-results.json
           retention-days: 30

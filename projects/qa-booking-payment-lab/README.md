@@ -171,3 +171,8 @@ The local API adds ticket issue/void and one alternate-date reissue with a 60-se
 ### Local persistence and performance evidence
 
 Optional single-process travel persistence: `DEMO_DB_PATH=/tmp/qa-travel.sqlite npm start` (Node 22.13+). The SQLite snapshot includes travel orders, inventory, payment event IDs, refund ledger and synthetic account hashes. Sessions are intentionally invalidated on restart. The legacy flight sandbox remains in-memory. This is not a multi-instance production database design. A restart regression checks order, stock and webhook replay against SQLite. A 40-request local catalog smoke uses concurrency 5 and an illustrative p95 budget of 2 seconds; actual latency is logged, not claimed as a production SLA. Hotel/tour changes use simulated additional collection, and hotel cancellation has a fixed 10% demo fee. No external providers are contacted.
+
+
+### Manual catalog execution and evidence
+
+`node scripts/catalog-runner.js` executes the complete native API/domain suite once, joins exact test IDs (and a small explicit legacy mapping) to all 96 manual rows, and writes TAP, JSON and Markdown evidence. `PASS` is mapped assertion success, `PARTIAL_PASS` explicitly marks a scope gap, `UI_SEPARATE` points to browser artifacts, and `BLOCKED_FEATURE` / `NOT_AUTOMATED` are not passes. Browser catalog tests use the same manual IDs in Playwright JSON/JUnit reports. The original CSV remains a baseline requirements catalog; the generated report is the execution record. No 100% coverage or manual execution is claimed.
