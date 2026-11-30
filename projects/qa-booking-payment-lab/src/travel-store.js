@@ -17,7 +17,7 @@ function attachStore(filename,travel,accounts){
     catch(e){restore(before);throw e;}
   };}
   for(const k of ['create','pay','cancel','refund','partialRefund','cancelUnusedEsim','amendVisa','activate','topup','consume','expire','withdraw','amend','changeReservation','cancelWithFee','reviewVisa'])wrap(travel,k);
-  wrap(accounts,'register');
+  wrap(accounts,'register');wrap(accounts,'resetPassword');
   return db;
 }
 module.exports={attachStore};

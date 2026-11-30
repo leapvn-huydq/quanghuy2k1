@@ -24,5 +24,20 @@ test('TC-ACCOUNT-001 | register synthetic account and reject duplicate',()=>with
 test('TC-ACCOUNT-002 | login and reject invalid password',()=>withServer(async b=>{const h=await account(b,'a');assert.match(h.authorization,/^Bearer [a-f0-9]{64}$/);await req(b,'/api/account/login',{email:'demo-a@example.test',password:'wrong-password'},401);}));
 test('TC-ACCOUNT-003 | session expires at deterministic boundary',async()=>{let now=0;const {server}=createAppServer({now:()=>now,sessionTtl:1000});await new Promise(r=>server.listen(0,'127.0.0.1',r));const b='http://127.0.0.1:'+server.address().port;try{const h=await account(b,'a');await get(b,'/api/account/bookings',200,h);now=1000;await get(b,'/api/account/bookings',401,h);}finally{await closeServer(server);}});
 test('TC-ACCOUNT-004 | cross-account read and mutation forbidden',()=>withServer(async b=>{const a=await account(b,'a'),c=await account(b,'b'),p=await travel(b,hotel,a);await get(b,p,401);await get(b,p,403,c);await req(b,p+'/refund',{},403,c);assert.equal((await get(b,p,200,a)).status,'CONFIRMED');await req(b,'/api/account/logout',{},200,a);await get(b,p,401,a);}));
-test('TC-ORD-003 | history contains only owned orders',()=>withServer(async b=>{const a=await account(b,'a'),c=await account(b,'b');const p=await travel(b,hotel,a);await travel(b,esim,c);const x=await get(b,'/api/account/bookings',200,a);assert.deepEqual(x.orders.map(o=>o.id),[p.split('/').pop()]);}));
-test('TC-ORD-004 | synthetic voucher after payment only',()=>withServer(async b=>{const a=await account(b,'a'),o=await req(b,'/api/travel/orders',hotel,201,a),p='/api/travel/orders/'+o.id;await get(b,p+'/voucher',409,a);await req(b,'/api/travel/demo/payment',{orderId:o.id,status:'PAID'},200,a);assert.match((await get(b,p+'/voucher',200,a)).reference,/^DEMO-BOOKING-/);}));
+test('TC-ORD-003 | filter owned orders by product and status',()=>withServer(async b=>{const a=await account(b,'a'),c=await account(b,'b');const p=await travel(b,hotel,a);await travel(b,esim,a);await req(b,'/api/travel/orders',hotel,201,a);await travel(b,hotel,c);const x=await get(b,'/api/account/bookings?type=hotel&status=CONFIRMED',200,a);assert.deepEqual(x.orders.map(o=>o.id),[p.split('/').pop()]);await get(b,'/api/account/bookings?type=unknown',400,a);}));
+test('TC-ORD-004 | downloadable synthetic voucher includes stay dates',()=>withServer(async b=>{const a=await account(b,'a'),c=await account(b,'b'),o=await req(b,'/api/travel/orders',hotel,201,a),p='/api/travel/orders/'+o.id;await get(b,p+'/voucher',409,a);await req(b,'/api/travel/demo/payment',{orderId:o.id,status:'PAID'},200,a);await get(b,p+'/voucher?download=1',403,c);const res=await fetch(b+p+'/voucher?download=1',{headers:a});assert.equal(res.status,200);assert.match(res.headers.get('content-disposition'),/^attachment; filename="demo-voucher-/);const v=await res.json();assert.match(v.reference,/^DEMO-BOOKING-/);assert.equal(v.orderId,o.id);assert.equal(v.synthetic,true);assert.equal(v.details.checkIn,hotel.checkIn);assert.equal(v.details.checkOut,hotel.checkOut);}));
+
+test('TC-ACCOUNT-005 | reset token single use and revokes old sessions',()=>withServer(async b=>{
+  const h=await account(b,'reset'),email='demo-reset@example.test',password='new-synthetic-password';
+  const {demoResetToken:token}=await req(b,'/api/account/demo/reset-request',{email});
+  assert.match(token,/^[a-f0-9]{64}$/);
+  assert.equal((await req(b,'/api/account/demo/reset-confirm',{token,password})).reset,true);
+  await req(b,'/api/account/demo/reset-confirm',{token,password},400);
+  await get(b,'/api/account/bookings',401,h);
+  await req(b,'/api/account/login',{email,password:'synthetic-password-only'},401);
+  assert.ok((await req(b,'/api/account/login',{email,password})).token);
+}));
+test('ACCOUNT-RESET-EXPIRY | expired reset token cannot change password',async()=>{
+  let now=0;const {server}=createAppServer({now:()=>now});await new Promise(r=>server.listen(0,'127.0.0.1',r));const b='http://127.0.0.1:'+server.address().port;
+  try{await account(b,'expiry');const email='demo-expiry@example.test';const {demoResetToken:token}=await req(b,'/api/account/demo/reset-request',{email});now=300000;await req(b,'/api/account/demo/reset-confirm',{token,password:'new-synthetic-password'},400);assert.ok((await req(b,'/api/account/login',{email,password:'synthetic-password-only'})).token);}finally{await closeServer(server);}
+});

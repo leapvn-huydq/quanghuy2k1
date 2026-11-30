@@ -63,9 +63,14 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
       if(req.method==='POST' && url.pathname==='/api/account/register')return send(res,201,accounts.register((await readBody(req)).json));
       if(req.method==='POST' && url.pathname==='/api/account/login')return send(res,200,accounts.login((await readBody(req)).json));
       if(req.method==='POST' && url.pathname==='/api/account/logout')return send(res,200,accounts.logout(req.headers.authorization));
+      if(req.method==='POST' && url.pathname==='/api/account/demo/reset-request')return send(res,200,accounts.requestReset((await readBody(req)).json));
+      if(req.method==='POST' && url.pathname==='/api/account/demo/reset-confirm')return send(res,200,accounts.resetPassword((await readBody(req)).json));
       if(req.method==='GET' && url.pathname==='/api/account/bookings'){
         const owner=accounts.require(req.headers.authorization);
-        return send(res,200,{orders:[...travel.orders.values()].filter(r=>r.ownerId===owner).map(r=>travel.get(r.order.id))});
+        const type=url.searchParams.get('type'),status=url.searchParams.get('status');
+        if(type&&!['hotel','esim','visa','tour'].includes(type))throw new ApiError(400,'invalid_product_type');
+        if(status&&!['PENDING_PAYMENT','PAYMENT_FAILED','CONFIRMED','CANCELLED','REFUNDED','ISSUED','ACTIVATED','EXPIRED','SUBMITTED','APPROVED','REJECTED','WITHDRAWN'].includes(status))throw new ApiError(400,'invalid_order_status');
+        return send(res,200,{orders:[...travel.orders.values()].filter(r=>r.ownerId===owner&&(!type||r.order.type===type)&&(!status||r.order.status===status)).map(r=>travel.get(r.order.id))});
       }
       // Separate multi-product sandbox; original flight API remains unchanged.
       if (req.method === 'GET' && url.pathname === '/api/travel/products') {
@@ -108,7 +113,12 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
         if(req.method==='GET' && action==='voucher'){
           const o=travel.get(id);
           if(!['CONFIRMED','ISSUED','ACTIVATED','SUBMITTED','APPROVED'].includes(o.status)||!o.fulfillment)throw new ApiError(409,'voucher_not_available');
-          return send(res,200,{orderId:id,reference:o.fulfillment.reference,synthetic:true});
+          const voucher={orderId:id,reference:o.fulfillment.reference,productId:o.productId,details:o.details,synthetic:true};
+          if(url.searchParams.get('download')==='1'){
+            res.writeHead(200,{'content-type':'application/json; charset=utf-8','content-disposition':'attachment; filename="demo-voucher-'+id+'.json"','cache-control':'no-store'});
+            return res.end(JSON.stringify(voucher,null,2));
+          }
+          return send(res,200,voucher);
         }
         if (req.method==='GET' && !action) return send(res,200,travel.get(id));
         if (req.method==='POST' && action==='cancel') return send(res,200,travel.cancel(id));
