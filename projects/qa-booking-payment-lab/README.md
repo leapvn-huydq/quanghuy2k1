@@ -166,3 +166,8 @@ Open `/travel` for Hotel, eSIM, Visa and Tour. See [96-case catalog](docs/b2c-te
 ### V3 extended synthetic API regression
 
 The local API adds ticket issue/void and one alternate-date reissue with a 60-second quote, server-calculated fare difference and change fee; travel partial refund and reconciliation, unused eSIM cancellation, visa checklist amendment, and optional synthetic account sessions with ownership for authenticated travel orders. Guest orders and the original flight lab remain intentionally separate legacy demo flows. Voucher is a JSON reference, not a real ticket or downloadable supplier document. All payment actions are simulated; no external calls. New tests are included in the native report. CI evidence is authoritative; no unexecuted cases are marked passed.
+
+
+### Local persistence and performance evidence
+
+Optional single-process travel persistence: `DEMO_DB_PATH=/tmp/qa-travel.sqlite npm start` (Node 22.13+). The SQLite snapshot includes travel orders, inventory, payment event IDs, refund ledger and synthetic account hashes. Sessions are intentionally invalidated on restart. The legacy flight sandbox remains in-memory. This is not a multi-instance production database design. A restart regression checks order, stock and webhook replay against SQLite. A 40-request local catalog smoke uses concurrency 5 and an illustrative p95 budget of 2 seconds; actual latency is logged, not claimed as a production SLA. Hotel/tour changes use simulated additional collection, and hotel cancellation has a fixed 10% demo fee. No external providers are contacted.

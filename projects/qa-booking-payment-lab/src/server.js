@@ -8,6 +8,7 @@ const { ApiError, DemoBookingDomain, signPayload, verifySignature } = require('.
 
 const { TravelDomain } = require('./travel-domain');
 const {Accounts}=require('./accounts');
+const {attachStore}=require('./travel-store');
 
 const {partnerResponse}=require('./partner-mock');
 const MAX_BODY_BYTES = 32 * 1024;
@@ -38,10 +39,11 @@ async function readBody(req) {
   catch { throw new ApiError(400, 'invalid_json'); }
 }
 
-function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, sessionTtl=900000 } = {}) {
+function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, sessionTtl=900000, databasePath=null } = {}) {
   const domain = new DemoBookingDomain();
   const travel = new TravelDomain();
   const accounts=new Accounts({now,ttl:sessionTtl});
+  const store=databasePath?attachStore(databasePath,travel,accounts):null;
   function authorize(req,id){
     const owner=travel.record(id).ownerId;
     if(owner && accounts.require(req.headers.authorization)!==owner)throw new ApiError(403,'forbidden');
@@ -76,8 +78,7 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
         const {json}=await readBody(req);
         await partnerResponse(url.searchParams.get('scenario') || 'success',null);
         const owner=req.headers.authorization===undefined?null:accounts.require(req.headers.authorization);
-        const order=travel.create(json);
-        if(owner)travel.record(order.id).ownerId=owner;
+        const order=travel.create(json,owner);
         return send(res,201,order);
       }
       if (req.method === 'POST' && url.pathname === '/api/travel/payments/webhook') {
@@ -93,10 +94,13 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
         const event={eventId:'demo_'+randomUUID(),orderId:order.id,amount:order.amount,status:json.status};
         return send(res,200,travel.pay(event,JSON.stringify(event)));
       }
-      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend|topup|consume|expire|withdraw|partial-refund|reconciliation|cancel-unused|amend-visa|voucher))?$/.exec(url.pathname);
+      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend|topup|consume|expire|withdraw|partial-refund|reconciliation|cancel-unused|amend-visa|voucher|change-reservation|cancellation-quote|cancel-with-fee))?$/.exec(url.pathname);
       if (travelMatch) {
         const [,id,action]=travelMatch;
         authorize(req,id);
+        if(req.method==='POST' && action==='change-reservation')return send(res,200,travel.changeReservation(id,(await readBody(req)).json));
+        if(req.method==='GET' && action==='cancellation-quote')return send(res,200,travel.cancellationQuote(id));
+        if(req.method==='POST' && action==='cancel-with-fee')return send(res,200,travel.cancelWithFee(id));
         if(req.method==='POST' && action==='partial-refund')return send(res,200,travel.partialRefund(id,(await readBody(req)).json));
         if(req.method==='GET' && action==='reconciliation')return send(res,200,travel.reconciliation(id));
         if(req.method==='POST' && action==='cancel-unused')return send(res,200,travel.cancelUnusedEsim(id));
@@ -174,12 +178,13 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
       return send(res, 500, { error: 'internal_error' });
     }
   });
+  if(store)server.once('close',()=>store.close());
   return { server, domain };
 }
 
 function run() {
   const port = Number(process.env.PORT || 3100);
-  const { server } = createAppServer({ webhookSecret: process.env.DEMO_WEBHOOK_SECRET || 'local-demo-test-only' });
+  const { server } = createAppServer({ webhookSecret: process.env.DEMO_WEBHOOK_SECRET || 'local-demo-test-only', databasePath:process.env.DEMO_DB_PATH||null });
   server.listen(port, '127.0.0.1', () => {
     console.log(`Synthetic booking demo: http://127.0.0.1:${server.address().port}`);
     console.log('This server binds to localhost only; it performs no external API calls.');

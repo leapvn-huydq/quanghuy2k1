@@ -74,8 +74,10 @@ class TravelDomain {
       if (payload.documentsReady !== true) fail(400,'document_checklist_required');
       details = { visaType:p.visaType,documentsReady:true };
     } else {
-      if (payload.departure !== p.departure) fail(400,'invalid_departure');
-      details = { departure:p.departure };
+      const allowed=[p.departure,p.id==='TOUR-HALONG-01'?'2027-03-22':'2027-03-23'];
+      if (!allowed.includes(payload.departure)) fail(400,'invalid_departure');
+      keys=[p.id+':'+payload.departure];
+      details = { departure:payload.departure };
     }
     const available = Math.min(...keys.map(k=>this.available(k,p.capacity)));
     if (quantity>available) fail(409,'insufficient_inventory');
@@ -84,14 +86,14 @@ class TravelDomain {
 
   quote(payload) { return this.calculate(payload).quote; }
 
-  create(payload) {
+  create(payload,ownerId=null) {
     const {p,keys,quote} = this.calculate(payload);
     // Synthetic customer identifier only; no real documents, passport, phone or card data.
     if (typeof payload.customerRef !== 'string' || !/^DEMO-[A-Z0-9-]{1,24}$/.test(payload.customerRef)) fail(400,'synthetic_customer_required');
     const order = { id:randomUUID(), ...quote, customerRef:payload.customerRef, status:'PENDING_PAYMENT', fulfillment:null };
     delete order.available;
     for (const key of keys) this.stock.set(key,this.available(key,p.capacity)-quote.quantity);
-    this.orders.set(order.id,{order,keys,reserved:true,capacity:p.capacity});
+    this.orders.set(order.id,{order,keys,reserved:true,capacity:p.capacity,ownerId});
     return clone(order);
   }
 
@@ -242,6 +244,40 @@ class TravelDomain {
     }
     for(const key of next.keys)this.stock.set(key,this.available(key,r.capacity)-o.quantity);
     r.keys=next.keys;r.reserved=true;o.details=next.quote.details;return clone(o);
+  }
+  changeReservation(id,payload) {
+    const r=this.record(id),o=r.order,l=this.ledger.get(id);
+    if(o.status!=='CONFIRMED'||!['hotel','tour'].includes(o.type)||!l||l.refunds.length)fail(409,'amendment_not_allowed');
+    if(!payload||typeof payload!=='object'||Array.isArray(payload))fail(400,'invalid_order');
+    const oldQuantity=o.quantity;
+    this.release(r);
+    let next;
+    try{
+      const input=o.type==='hotel'?{productId:o.productId,quantity:oldQuantity,guests:o.details.guests,checkIn:payload.checkIn,checkOut:payload.checkOut}:{productId:o.productId,quantity:payload.quantity??oldQuantity,departure:payload.departure??o.details.departure};
+      next=this.calculate(input);
+      const difference=next.quote.amount-o.amount;
+      if(payload.demoPaidDifference!==Math.max(0,difference))fail(422,'amount_mismatch');
+      if(difference<0)l.refunds.push({reference:'CHANGE-'+randomUUID(),amount:-difference});
+      if(difference>0)l.captured+=difference;
+    }catch(e){
+      for(const key of r.keys)this.stock.set(key,this.available(key,r.capacity)-oldQuantity);
+      r.reserved=true;throw e;
+    }
+    for(const key of next.keys)this.stock.set(key,this.available(key,r.capacity)-next.quote.quantity);
+    r.keys=next.keys;r.reserved=true;
+    o.quantity=next.quote.quantity;o.amount=next.quote.amount;o.details=next.quote.details;
+    return clone(o);
+  }
+  cancellationQuote(id){
+    const o=this.record(id).order,l=this.ledger.get(id);
+    if(o.type!=='hotel'||o.status!=='CONFIRMED'||!l||l.refunds.length)fail(409,'refund_not_allowed');
+    const fee=Math.floor(o.amount/10);
+    return {orderId:id,fee,refund:o.amount-fee,currency:o.currency,policy:'DEMO_10_PERCENT'};
+  }
+  cancelWithFee(id){
+    const q=this.cancellationQuote(id),r=this.record(id),l=this.ledger.get(id);
+    l.refunds.push({reference:'CANCEL-'+id,amount:q.refund});r.order.status='CANCELLED_WITH_FEE';this.release(r);
+    return {...q,status:r.order.status};
   }
   reviewVisa(id, decision) {
     const r=this.record(id);
