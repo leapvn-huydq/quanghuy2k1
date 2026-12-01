@@ -6,8 +6,8 @@ const { ApiError } = require('./domain');
 const DAY = 86400000;
 const TYPES = ['hotel', 'esim', 'visa', 'tour'];
 const CATALOG = Object.freeze([
-  { id:'HOTEL-DAD-01', type:'hotel', name:'Coastal Demo Hotel', destination:'Da Nang', unitPrice:850000, unit:'room/night', capacity:3, windowStart:'2027-03-01', windowEnd:'2027-04-01', maxGuestsPerRoom:2 },
-  { id:'HOTEL-HAN-01', type:'hotel', name:'Old Quarter Demo Stay', destination:'Ha Noi', unitPrice:650000, unit:'room/night', capacity:2, windowStart:'2027-03-01', windowEnd:'2027-04-01', maxGuestsPerRoom:2 },
+  { id:'HOTEL-DAD-01', type:'hotel', name:'Coastal Demo Hotel', destination:'Da Nang', unitPrice:850000, unit:'room/night', capacity:3, windowStart:'2027-03-01', windowEnd:'2027-04-01', maxGuestsPerRoom:2,roomType:'twin',meal:'breakfast' },
+  { id:'HOTEL-HAN-01', type:'hotel', name:'Old Quarter Demo Stay', destination:'Ha Noi', unitPrice:650000, unit:'room/night', capacity:2, windowStart:'2027-03-01', windowEnd:'2027-04-01', maxGuestsPerRoom:2,roomType:'double',meal:'room-only' },
   { id:'ESIM-JP-01', type:'esim', name:'Japan 5 GB / 7 days', destination:'Japan', unitPrice:180000, unit:'plan', capacity:5, dataGb:5, validityDays:7 },
   { id:'ESIM-KR-01', type:'esim', name:'Korea 10 GB / 15 days', destination:'South Korea', unitPrice:320000, unit:'plan', capacity:5, dataGb:10, validityDays:15 },
   { id:'VISA-JP-01', type:'visa', name:'Japan tourist application assistance', destination:'Japan', unitPrice:900000, unit:'application', capacity:8, visaType:'tourist' },
@@ -40,12 +40,12 @@ class TravelDomain {
     return p;
   }
 
-  list(type, query='') {
+  list(type, query='', filters={}) {
     if (type && !TYPES.includes(type)) fail(400,'invalid_product_type');
     if (typeof query !== 'string' || query.length > 80) fail(400,'invalid_search');
     const q = query.trim().toLowerCase();
     return CATALOG.filter(p => (!type || p.type === type) &&
-      (!q || (p.name + ' ' + p.destination).toLowerCase().includes(q)))
+      (!q || (p.name + ' ' + p.destination).toLowerCase().includes(q))&&(!filters.roomType||p.roomType===filters.roomType)&&(!filters.meal||p.meal===filters.meal))
       .map(p => ({ ...p, currency:'VND' }));
   }
 
@@ -81,7 +81,14 @@ class TravelDomain {
     }
     const available = Math.min(...keys.map(k=>this.available(k,p.capacity)));
     if (quantity>available) fail(409,'insufficient_inventory');
-    return { p, keys, quote:{ productId:p.id,type:p.type,quantity,unitPrice:p.unitPrice,amount:p.unitPrice*quantity*multiplier,currency:'VND',available,details } };
+    const subtotal=p.unitPrice*quantity*multiplier;
+    let discount=0;
+    if(payload.promoCode!==undefined){
+      if(payload.promoCode==='DEMO-EXPIRED')fail(400,'promotion_expired');
+      if(payload.promoCode!=='DEMO-SAVE10')fail(400,'invalid_promotion');
+      discount=Math.floor(subtotal/10);
+    }
+    return {p,keys,quote:{productId:p.id,type:p.type,quantity,unitPrice:p.unitPrice,amount:subtotal-discount,currency:'VND',available,details,...(discount?{subtotal,discount,promoCode:payload.promoCode}:{})}};
   }
 
   quote(payload) { return this.calculate(payload).quote; }

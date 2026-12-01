@@ -74,7 +74,7 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
       }
       // Separate multi-product sandbox; original flight API remains unchanged.
       if (req.method === 'GET' && url.pathname === '/api/travel/products') {
-        return send(res,200,await partnerResponse(url.searchParams.get('scenario') || 'success',{products:travel.list(url.searchParams.get('type'),url.searchParams.get('q') || '')}));
+        return send(res,200,await partnerResponse(url.searchParams.get('scenario') || 'success',{products:travel.list(url.searchParams.get('type'),url.searchParams.get('q') || '',{roomType:url.searchParams.get('roomType'),meal:url.searchParams.get('meal')})}));
       }
       if (req.method === 'POST' && url.pathname === '/api/travel/quote') {
         return send(res,200,travel.quote((await readBody(req)).json));
@@ -135,6 +135,10 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
           return send(res,200,travel.reviewVisa(id,json?.decision));
         }
       }
+      if(req.method==='POST'&&url.pathname==='/api/flights/search')return send(res,200,domain.searchFlights((await readBody(req)).json));
+      if(req.method==='POST'&&url.pathname==='/api/flights/reprice')return send(res,200,domain.reprice((await readBody(req)).json,now()));
+      const flightLedger=/^\/api\/bookings\/([a-zA-Z0-9-]+)\/reconciliation$/.exec(url.pathname);
+      if(req.method==='GET'&&flightLedger)return send(res,200,domain.flightReconciliation(flightLedger[1]));
       if (req.method === 'GET' && url.pathname === '/api/offers') {
         const scenario = url.searchParams.get('scenario') || 'success';
         if (scenario === 'unavailable') throw new ApiError(503, 'partner_unavailable');
@@ -144,7 +148,7 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
       }
       if (req.method === 'POST' && url.pathname === '/api/bookings') {
         const { json } = await readBody(req);
-        return send(res, 201, domain.createBooking(json));
+        return send(res, 201, domain.createBooking(json,now()));
       }
       const ticketMatch=/^\/api\/bookings\/([a-zA-Z0-9-]+)\/(issue|void|reissue-quote|reissue-confirm)$/.exec(url.pathname);
       if(req.method==='POST' && ticketMatch)return send(res,200,domain.ticketAction(ticketMatch[1],ticketMatch[2],(await readBody(req)).json,now()));

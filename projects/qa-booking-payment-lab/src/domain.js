@@ -46,12 +46,42 @@ class DemoBookingDomain {
     this.bookings = new Map();
     this.events = new Map();
     this.availableSeats = OFFER.capacity;
+    this.extraSeats=new Map();this.ledger=new Map();this.fareQuotes=new Map();
   }
 
   getOffer() {
     return { ...OFFER, seatsAvailable: this.availableSeats };
   }
 
+  flightOffer(id) {
+    const rows=[{...OFFER,stops:0,refundable:true},
+      {...OFFER,id:'DEMO-FLIGHT-002',destination:'DAD',carrier:'DEMO SKY',amount:900000,stops:0,refundable:false},
+      {...OFFER,id:'DEMO-FLIGHT-003',destination:'DAD',carrier:'SAMPLE AIR',amount:700000,stops:1,refundable:true},
+      {...OFFER,id:'DEMO-FLIGHT-004',destination:'DAD',carrier:'SAMPLE AIR',amount:1100000,stops:0,refundable:true},
+      {...OFFER,id:'DEMO-FLIGHT-005',origin:'DAD',destination:'SGN',departureDate:'2027-03-20',amount:950000,stops:0,refundable:true}];
+    const o=rows.find(x=>x.id===id);if(!o)throw new ApiError(404,'offer_not_found');
+    return {...o,seatsAvailable:id===OFFER.id?this.availableSeats:(this.extraSeats.get(id)??o.capacity)};
+  }
+  searchFlights(q) {
+    const valid=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+    if(!q||!['SGN','HAN','DAD'].includes(q.origin)||!['SGN','HAN','DAD'].includes(q.destination)||q.origin===q.destination||!valid(q.departureDate))throw new ApiError(400,'invalid_flight_search');
+    if(q.returnDate!=null&&(!valid(q.returnDate)||q.returnDate<q.departureDate))throw new ApiError(400,'invalid_return_date');
+    if(q.direct!=null&&typeof q.direct!=='boolean')throw new ApiError(400,'invalid_filter');
+    const rows=[1,2,3,4,5].map(i=>this.flightOffer('DEMO-FLIGHT-00'+i));
+    const find=(a,b,d)=>rows.filter(o=>o.origin===a&&o.destination===b&&o.departureDate===d&&(!q.direct||o.stops===0)&&(!q.carrier||o.carrier===q.carrier)).sort((a,b)=>a.amount-b.amount);
+    return {outbound:find(q.origin,q.destination,q.departureDate),inbound:q.returnDate?find(q.destination,q.origin,q.returnDate):[]};
+  }
+  reprice(payload,now=Date.now()){
+    const offer=this.flightOffer(payload?.offerId);
+    const amount=offer.amount+(payload.scenario==='fare_increase'?100000:0);
+    if(!['fare_increase','success',undefined].includes(payload.scenario))throw new ApiError(400,'unsupported_mock_scenario');
+    const quote={id:randomUUID(),offerId:offer.id,amount,previousAmount:offer.amount,expiresAt:now+60000,requiresAcceptance:amount!==offer.amount};
+    this.fareQuotes.set(quote.id,quote);return {...quote};
+  }
+  flightReconciliation(id){
+    this.getBooking(id);const l=this.ledger.get(id)||{captured:0,refunded:0};
+    return {...l,net:l.captured-l.refunded};
+  }
   publicBooking(booking) {
     return {
       id: booking.id,
@@ -70,7 +100,7 @@ class DemoBookingDomain {
     return this.publicBooking(found);
   }
 
-  createBooking(payload) {
+  createBooking(payload,now=Date.now()) {
     if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
       throw new ApiError(400, 'invalid_request');
     }
@@ -79,31 +109,40 @@ class DemoBookingDomain {
         !isName(passenger.firstName) || !isName(passenger.lastName) || !isEmail(passenger.email)) {
       throw new ApiError(400, 'invalid_passenger');
     }
-    if (payload.offerId !== OFFER.id) throw new ApiError(404, 'offer_not_found');
-    if (this.availableSeats < 1) throw new ApiError(409, 'offer_sold_out');
+    const offer=this.flightOffer(payload.offerId);
+    if(offer.seatsAvailable<1)throw new ApiError(409,'offer_sold_out');
+    let amount=offer.amount,quote;
+    if(payload.quoteId!==undefined){
+      quote=this.fareQuotes.get(payload.quoteId);
+      if(!quote||quote.offerId!==offer.id||quote.expiresAt<=now)throw new ApiError(409,'invalid_or_expired_quote');
+      if(quote.requiresAcceptance&&payload.acceptedAmount!==quote.amount)throw new ApiError(409,'fare_acceptance_required');
+      amount=quote.amount;
+    }
 
     // Prices are always server-controlled. Client-supplied amounts are ignored.
     const booking = {
       id: randomUUID(),
-      offerId: OFFER.id,
+      offerId: offer.id,
       passenger: {
         firstName: passenger.firstName.trim(),
         lastName: passenger.lastName.trim(),
         email: passenger.email.trim().toLowerCase(),
       },
-      amount: OFFER.amount,
-      currency: OFFER.currency,
+      amount,
+      currency: offer.currency,
+      refundable:offer.refundable,
       status: 'PENDING_PAYMENT',
       seatReserved: true,
     };
-    this.availableSeats -= 1;
+    if(offer.id===OFFER.id)this.availableSeats-=1;else this.extraSeats.set(offer.id,offer.seatsAvailable-1);
+    if(quote)this.fareQuotes.delete(quote.id);
     this.bookings.set(booking.id, booking);
     return this.publicBooking(booking);
   }
 
   releaseSeat(booking) {
     if (booking.seatReserved) {
-      this.availableSeats += 1;
+      if(booking.offerId===OFFER.id)this.availableSeats+=1;else this.extraSeats.set(booking.offerId,this.flightOffer(booking.offerId).seatsAvailable+1);
       booking.seatReserved = false;
     }
   }
@@ -123,6 +162,8 @@ class DemoBookingDomain {
     const booking = this.bookings.get(id);
     if (!booking) throw new ApiError(404, 'booking_not_found');
     if (booking.status !== 'CONFIRMED') throw new ApiError(409, 'invalid_status_transition');
+    if(booking.refundable===false)throw new ApiError(409,'nonrefundable_fare');
+    this.ledger.get(id).refunded=booking.amount;
     booking.status = 'REFUNDED';
     this.releaseSeat(booking);
     return this.publicBooking(booking);
@@ -134,9 +175,9 @@ class DemoBookingDomain {
     if(!payload || typeof payload!=='object' || Array.isArray(payload)) throw new ApiError(400,'invalid_request');
     if(action==='issue' && b.status==='CONFIRMED'){
       b.status='TICKETED';
-      b.ticket={reference:'DEMO-TKT-'+randomUUID(),departureDate:OFFER.departureDate,history:[]};
+      b.ticket={reference:'DEMO-TKT-'+randomUUID(),departureDate:this.flightOffer(b.offerId).departureDate,history:[]};
     } else if(action==='void' && b.status==='TICKETED' && b.ticket.history.length===0){
-      b.status='VOIDED';this.releaseSeat(b);delete b.changeQuote;
+      this.ledger.get(id).refunded=b.amount;b.status='VOIDED';this.releaseSeat(b);delete b.changeQuote;
     } else if(action==='reissue-quote' && b.status==='TICKETED'){
       if(payload.departureDate!=='2027-03-16' || b.ticket.departureDate===payload.departureDate)throw new ApiError(400,'invalid_demo_departure');
       b.changeQuote={id:randomUUID(),departureDate:payload.departureDate,fareDifference:250000,changeFee:50000,additionalCollection:300000,expiresAt:now+60000};
@@ -147,7 +188,7 @@ class DemoBookingDomain {
       if(payload.demoPaidDifference!==q.additionalCollection)throw new ApiError(422,'amount_mismatch');
       b.ticket.history.push({reference:b.ticket.reference,departureDate:b.ticket.departureDate,status:'EXCHANGED'});
       b.ticket.reference='DEMO-TKT-'+randomUUID();b.ticket.departureDate=q.departureDate;
-      b.amount+=q.additionalCollection;delete b.changeQuote;
+      b.amount+=q.additionalCollection;this.ledger.get(id).captured+=q.additionalCollection;delete b.changeQuote;
     } else throw new ApiError(409,'invalid_status_transition');
     return this.publicBooking(b);
   }
@@ -170,6 +211,7 @@ class DemoBookingDomain {
     if (booking.status !== 'PENDING_PAYMENT') throw new ApiError(409, 'invalid_status_transition');
     booking.status = event.status === 'PAID' ? 'CONFIRMED' : 'PAYMENT_FAILED';
     if (event.status === 'FAILED') this.releaseSeat(booking);
+    else this.ledger.set(booking.id,{captured:booking.amount,refunded:0});
     this.events.set(event.eventId, hash);
     return { processed: true, duplicate: false, bookingStatus: booking.status };
   }
