@@ -2,7 +2,7 @@
 
 **Manual, API, UI Automation & AI-Assisted Testing**
 
-### Booking & Payment QA Lab
+### B2C Travel & Services QA Lab
 
 [![QA CI](https://github.com/leapvn-huydq/quanghuy2k1/actions/workflows/qa-portfolio-ci.yml/badge.svg?branch=main)](https://github.com/leapvn-huydq/quanghuy2k1/actions/workflows/qa-portfolio-ci.yml)
 
@@ -14,23 +14,23 @@
 
 ## Project description
 
-A local-only travel booking sandbox, built from scratch for **end-to-end quality assurance practice**. It includes a realistic but simplified booking lifecycle, mock partner responses, synthetic payment callbacks with HMAC validation, an interactive browser UI, **55 verified automated API/domain tests**, **10 Playwright Test scenarios**, and QA deliverables from requirement analysis through release sign-off. AI workflow examples show how Cursor, Claude Code, rules, skills and MCP can assist a human QC engineer without replacing validation.
+A local-only travel booking sandbox, built from scratch for **end-to-end quality assurance practice**. It includes a realistic but simplified booking lifecycle, mock partner responses, synthetic payment callbacks with HMAC validation, an interactive browser UI, automated API/domain regression, Playwright scenarios across three browser engines, and QA deliverables from requirement analysis through release sign-off. AI workflow examples show how Cursor, Claude Code, rules, skills and MCP can assist a human QC engineer without replacing validation.
 
 **Suggested GitHub repository description:**
 
-> Personal QA Automation portfolio: Playwright UI + Node.js API tests, booking/payment webhook mocks, 55 verified tests, manual QA docs, CI and Cursor/Claude workflows.
+> Personal QA Automation portfolio: Playwright UI + Node.js API tests, booking/payment webhook mocks, 96-case manual catalog, manual QA docs, CI and Cursor/Claude workflows.
 
 ### At a glance
 
 | Category | Implementation |
 | --- | --- |
-| Scope | Fictional flight booking, payment callback, refund/cancel and partner API failure testing |
+| Scope | Flight, hotel, eSIM, visa, tour, payment, synthetic accounts, order history and partner failures |
 | Manual QA | Business rules, test plan, scenario matrix, test case catalog, risk analysis, defect and release documents |
-| API and domain regression | **55/55 PASS**, executed with Node.js built-in test runner (local verification) |
-| UI automation | 10 authored scenarios; Chromium, Firefox, WebKit; see current CI for verified status |
+| API and domain regression | Node.js built-in test runner; current counts in CI artifacts |
+| UI automation | Chromium, Firefox, WebKit; catalog-ID browser scenarios and repeat stability |
 | Technologies | JavaScript, Node.js 22+, Playwright, REST/JSON, HMAC SHA-256, GitHub Actions |
 | AI workflow | Cursor project rules, two reusable Cursor skills, Claude Code instructions, MCP example (no secrets) |
-| Infrastructure | Localhost HTTP API and in-memory storage; no external APIs, credentials or paid services |
+| Infrastructure | Localhost HTTP API; optional single-process SQLite travel snapshots; no external providers |
 
 ## Visual demo
 
@@ -52,7 +52,7 @@ Node.js REST API on 127.0.0.1
       +--> Local demo payment controls (no actual money)
       |
       v
-In-memory Maps (reset on every server restart)
+In-memory Maps + optional SQLite travel snapshots
 
 Test layers:
   Node.js API tests --> local HTTP endpoints + response contracts
@@ -65,7 +65,7 @@ Read [System architecture and business rules](docs/architecture.md) for the stat
 
 ## Quick start
 
-Requirements: **Node.js 20+**; API tests have **no external package dependency**.
+Requirements: **Node.js 22+**; API tests have **no external package dependency**.
 
 ```bash
 # Run local mock app
@@ -143,7 +143,7 @@ This original demo translates areas from my QA work into a **safe and shareable 
 ## Limitations (intentional)
 
 - No production payments, actual ticket issuance, airline inventory, real customer data or external integrations.
-- No persistent database or production-ready authentication; every test runs against an in-memory sandbox.
+- Optional local SQLite travel persistence and synthetic account sessions; not production-ready authentication or multi-instance storage.
 - Refund is a **synthetic status transition**, not a gateway refund or bank transfer.
 - This is a teaching/portfolio system, not a commerce platform.
 - Historical v1 baseline verified in [GitHub Actions CI](https://github.com/leapvn-huydq/quanghuy2k1/actions/runs/45923262100): **55/55 API/domain checks and 8/8 Playwright UI checks passed** on Ubuntu 24.04. This does not establish production readiness or coverage of external providers.
@@ -157,3 +157,22 @@ Email: [duonghuy0304@gmail.com](mailto:duonghuy0304@gmail.com)
 ---
 
 *Original fictional project. Built to demonstrate testing method, not access to any client code or live production system.*
+
+## Multi-product extension
+
+Open `/travel` for Hotel, eSIM, Visa and Tour. See [96-case catalog](docs/b2c-test-cases/README.md). Run `node scripts/catalog-runner.js` for mapped API checks and explicit blocked/unautomated results. Top-up references and expiry are synthetic controls, not real payment or carrier integrations. The historical flight-only counts above describe the original baseline; see CI for current execution evidence.
+
+
+### V3 extended synthetic API regression
+
+The local API adds ticket issue/void and one alternate-date reissue with a 60-second quote, server-calculated fare difference and change fee; travel partial refund and reconciliation, unused eSIM cancellation, visa checklist amendment, and optional synthetic account sessions with ownership for authenticated travel orders. Guest orders and the original flight lab remain intentionally separate legacy demo flows. Voucher is a downloadable synthetic JSON record, not a real ticket or supplier document. History supports product/status filtering; demo password reset returns a local-only single-use token. All payment actions are simulated; no external calls. New tests are included in the native report. CI evidence is authoritative; no unexecuted cases are marked passed.
+
+
+### Local persistence and performance evidence
+
+Optional single-process travel persistence: `DEMO_DB_PATH=/tmp/qa-travel.sqlite npm start` (Node 22.13+). The SQLite snapshot includes travel orders, inventory, payment event IDs, refund ledger and synthetic account hashes. Sessions are intentionally invalidated on restart. The legacy flight sandbox remains in-memory. This is not a multi-instance production database design. A restart regression checks order, stock and webhook replay against SQLite. A 40-request local catalog smoke uses concurrency 5 and an illustrative p95 budget of 2 seconds; actual latency is logged, not claimed as a production SLA. Hotel/tour changes use simulated additional collection, and hotel cancellation has a fixed 10% demo fee. No external providers are contacted.
+
+
+### Manual catalog execution and evidence
+
+`node scripts/catalog-runner.js` executes the complete native API/domain suite once, joins exact test IDs (and a small explicit legacy mapping) to all 96 manual rows, and writes TAP, JSON and Markdown evidence. `PASS` is mapped assertion success, `PARTIAL_PASS` explicitly marks a scope gap, `UI_SEPARATE` points to browser artifacts, and `BLOCKED_FEATURE` / `NOT_AUTOMATED` are not passes. Browser catalog tests use the same manual IDs in Playwright JSON/JUnit reports. The original CSV remains a baseline requirements catalog; the generated report is the execution record. No 100% coverage or manual execution is claimed.

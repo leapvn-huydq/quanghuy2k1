@@ -7,6 +7,8 @@ const { randomUUID } = require('node:crypto');
 const { ApiError, DemoBookingDomain, signPayload, verifySignature } = require('./domain');
 
 const { TravelDomain } = require('./travel-domain');
+const {Accounts}=require('./accounts');
+const {attachStore}=require('./travel-store');
 
 const {partnerResponse}=require('./partner-mock');
 const MAX_BODY_BYTES = 32 * 1024;
@@ -37,9 +39,15 @@ async function readBody(req) {
   catch { throw new ApiError(400, 'invalid_json'); }
 }
 
-function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
+function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, sessionTtl=900000, databasePath=null } = {}) {
   const domain = new DemoBookingDomain();
   const travel = new TravelDomain();
+  const accounts=new Accounts({now,ttl:sessionTtl});
+  const store=databasePath?attachStore(databasePath,travel,accounts):null;
+  function authorize(req,id){
+    const owner=travel.record(id).ownerId;
+    if(owner && accounts.require(req.headers.authorization)!==owner)throw new ApiError(403,'forbidden');
+  }
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
@@ -52,6 +60,18 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
       if (req.method === 'GET' && url.pathname === '/health') {
         return send(res, 200, { status: 'ok', system: 'synthetic-qa-booking-demo' });
       }
+      if(req.method==='POST' && url.pathname==='/api/account/register')return send(res,201,accounts.register((await readBody(req)).json));
+      if(req.method==='POST' && url.pathname==='/api/account/login')return send(res,200,accounts.login((await readBody(req)).json));
+      if(req.method==='POST' && url.pathname==='/api/account/logout')return send(res,200,accounts.logout(req.headers.authorization));
+      if(req.method==='POST' && url.pathname==='/api/account/demo/reset-request')return send(res,200,accounts.requestReset((await readBody(req)).json));
+      if(req.method==='POST' && url.pathname==='/api/account/demo/reset-confirm')return send(res,200,accounts.resetPassword((await readBody(req)).json));
+      if(req.method==='GET' && url.pathname==='/api/account/bookings'){
+        const owner=accounts.require(req.headers.authorization);
+        const type=url.searchParams.get('type'),status=url.searchParams.get('status');
+        if(type&&!['hotel','esim','visa','tour'].includes(type))throw new ApiError(400,'invalid_product_type');
+        if(status&&!['PENDING_PAYMENT','PAYMENT_FAILED','CONFIRMED','CANCELLED','REFUNDED','ISSUED','ACTIVATED','EXPIRED','SUBMITTED','APPROVED','REJECTED','WITHDRAWN'].includes(status))throw new ApiError(400,'invalid_order_status');
+        return send(res,200,{orders:[...travel.orders.values()].filter(r=>r.ownerId===owner&&(!type||r.order.type===type)&&(!status||r.order.status===status)).map(r=>travel.get(r.order.id))});
+      }
       // Separate multi-product sandbox; original flight API remains unchanged.
       if (req.method === 'GET' && url.pathname === '/api/travel/products') {
         return send(res,200,await partnerResponse(url.searchParams.get('scenario') || 'success',{products:travel.list(url.searchParams.get('type'),url.searchParams.get('q') || '')}));
@@ -62,7 +82,9 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
       if (req.method === 'POST' && url.pathname === '/api/travel/orders') {
         const {json}=await readBody(req);
         await partnerResponse(url.searchParams.get('scenario') || 'success',null);
-        return send(res,201,travel.create(json));
+        const owner=req.headers.authorization===undefined?null:accounts.require(req.headers.authorization);
+        const order=travel.create(json,owner);
+        return send(res,201,order);
       }
       if (req.method === 'POST' && url.pathname === '/api/travel/payments/webhook') {
         const {raw,json}=await readBody(req);
@@ -72,16 +94,39 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
       if (req.method === 'POST' && url.pathname === '/api/travel/demo/payment') {
         const {json}=await readBody(req);
         if (!json || !['PAID','FAILED'].includes(json.status) || typeof json.orderId !== 'string') throw new ApiError(400,'invalid_demo_payment');
+        authorize(req,json.orderId);
         const order=travel.get(json.orderId);
         const event={eventId:'demo_'+randomUUID(),orderId:order.id,amount:order.amount,status:json.status};
         return send(res,200,travel.pay(event,JSON.stringify(event)));
       }
-      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend))?$/.exec(url.pathname);
+      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend|topup|consume|expire|withdraw|partial-refund|reconciliation|cancel-unused|amend-visa|voucher|change-reservation|cancellation-quote|cancel-with-fee))?$/.exec(url.pathname);
       if (travelMatch) {
         const [,id,action]=travelMatch;
+        authorize(req,id);
+        if(req.method==='POST' && action==='change-reservation')return send(res,200,travel.changeReservation(id,(await readBody(req)).json));
+        if(req.method==='GET' && action==='cancellation-quote')return send(res,200,travel.cancellationQuote(id));
+        if(req.method==='POST' && action==='cancel-with-fee')return send(res,200,travel.cancelWithFee(id));
+        if(req.method==='POST' && action==='partial-refund')return send(res,200,travel.partialRefund(id,(await readBody(req)).json));
+        if(req.method==='GET' && action==='reconciliation')return send(res,200,travel.reconciliation(id));
+        if(req.method==='POST' && action==='cancel-unused')return send(res,200,travel.cancelUnusedEsim(id));
+        if(req.method==='POST' && action==='amend-visa')return send(res,200,travel.amendVisa(id,(await readBody(req)).json));
+        if(req.method==='GET' && action==='voucher'){
+          const o=travel.get(id);
+          if(!['CONFIRMED','ISSUED','ACTIVATED','SUBMITTED','APPROVED'].includes(o.status)||!o.fulfillment)throw new ApiError(409,'voucher_not_available');
+          const voucher={orderId:id,reference:o.fulfillment.reference,productId:o.productId,details:o.details,synthetic:true};
+          if(url.searchParams.get('download')==='1'){
+            res.writeHead(200,{'content-type':'application/json; charset=utf-8','content-disposition':'attachment; filename="demo-voucher-'+id+'.json"','cache-control':'no-store'});
+            return res.end(JSON.stringify(voucher,null,2));
+          }
+          return send(res,200,voucher);
+        }
         if (req.method==='GET' && !action) return send(res,200,travel.get(id));
         if (req.method==='POST' && action==='cancel') return send(res,200,travel.cancel(id));
         if (req.method==='POST' && action==='refund') return send(res,200,travel.refund(id));
+        if (req.method==='POST' && action==='topup') return send(res,200,travel.topup(id,(await readBody(req)).json));
+        if (req.method==='POST' && action==='consume') return send(res,200,travel.consume(id,(await readBody(req)).json));
+        if (req.method==='POST' && action==='expire') return send(res,200,travel.expire(id));
+        if (req.method==='POST' && action==='withdraw') return send(res,200,travel.withdraw(id));
         if (req.method==='POST' && action==='activate') return send(res,200,travel.activate(id));
         if (req.method==='GET' && action==='usage') return send(res,200,travel.usage(id));
         if (req.method==='POST' && action==='amend') return send(res,200,travel.amend(id,(await readBody(req)).json));
@@ -101,6 +146,8 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
         const { json } = await readBody(req);
         return send(res, 201, domain.createBooking(json));
       }
+      const ticketMatch=/^\/api\/bookings\/([a-zA-Z0-9-]+)\/(issue|void|reissue-quote|reissue-confirm)$/.exec(url.pathname);
+      if(req.method==='POST' && ticketMatch)return send(res,200,domain.ticketAction(ticketMatch[1],ticketMatch[2],(await readBody(req)).json,now()));
       const bookingMatch = /^\/api\/bookings\/([a-zA-Z0-9-]+)$/.exec(url.pathname);
       if (req.method === 'GET' && bookingMatch) {
         return send(res, 200, domain.getBooking(bookingMatch[1]));
@@ -141,12 +188,13 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME' } = {}) {
       return send(res, 500, { error: 'internal_error' });
     }
   });
+  if(store)server.once('close',()=>store.close());
   return { server, domain };
 }
 
 function run() {
   const port = Number(process.env.PORT || 3100);
-  const { server } = createAppServer({ webhookSecret: process.env.DEMO_WEBHOOK_SECRET || 'local-demo-test-only' });
+  const { server } = createAppServer({ webhookSecret: process.env.DEMO_WEBHOOK_SECRET || 'local-demo-test-only', databasePath:process.env.DEMO_DB_PATH||null });
   server.listen(port, '127.0.0.1', () => {
     console.log(`Synthetic booking demo: http://127.0.0.1:${server.address().port}`);
     console.log('This server binds to localhost only; it performs no external API calls.');

@@ -9,7 +9,7 @@ module.exports = defineConfig({
   retries: 0,
   timeout: 30000,
   expect: { timeout: 10000 },
-  reporter: [['list'], ['html', { open: 'never' }], ['junit', { outputFile: 'reports/ui-junit.xml' }]],
+  reporter: [['list'], ['html', { open: 'never' }], ['junit', { outputFile: 'reports/ui-junit.xml' }], ['json', { outputFile: 'reports/ui-results.json' }]],
   use: { headless: true, trace: 'retain-on-failure', screenshot: 'only-on-failure', video: 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], ...(process.env.CHROMIUM_EXECUTABLE ? { launchOptions: { executablePath: process.env.CHROMIUM_EXECUTABLE } } : {}) } },
