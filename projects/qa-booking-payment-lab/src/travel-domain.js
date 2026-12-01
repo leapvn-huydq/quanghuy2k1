@@ -31,7 +31,7 @@ class TravelDomain {
     this.stock = new Map();
     this.orders = new Map();
     this.events = new Map();
-    this.ledger = new Map();
+    this.ledger = new Map();this.gatewayEvents=new Map();this.cancelledDepartures=new Map();
   }
 
   product(id) {
@@ -70,6 +70,7 @@ class TravelDomain {
     } else if (p.type === 'esim') {
       if (payload.compatible !== true) fail(400,'device_compatibility_required');
       details = { dataGb:p.dataGb,validityDays:p.validityDays };
+      if(payload.deferredProvisioning===true)details.deferredProvisioning=true;
     } else if (p.type === 'visa') {
       if (payload.documentsReady !== true) fail(400,'document_checklist_required');
       details = { visaType:p.visaType,documentsReady:true };
@@ -77,6 +78,7 @@ class TravelDomain {
       const allowed=[p.departure,p.id==='TOUR-HALONG-01'?'2027-03-22':'2027-03-23'];
       if (!allowed.includes(payload.departure)) fail(400,'invalid_departure');
       keys=[p.id+':'+payload.departure];
+      if(this.cancelledDepartures.has(keys[0]))fail(409,'departure_cancelled');
       details = { departure:payload.departure };
     }
     const available = Math.min(...keys.map(k=>this.available(k,p.capacity)));
@@ -135,10 +137,11 @@ class TravelDomain {
       order.status='PAYMENT_FAILED';
       this.release(record);
     } else if (order.type==='esim') {
-      order.status='ISSUED';
-      order.fulfillment={ kind:'synthetic-esim-reference', reference:'DEMO-ESIM-'+order.id, quantity:order.quantity };
+      if(order.details.deferredProvisioning)order.status='PAID_PENDING_PROVISION';
+      else {order.status='ISSUED';order.fulfillment={kind:'synthetic-esim-reference',reference:'DEMO-ESIM-'+order.id,quantity:order.quantity};}
     } else if (order.type==='visa') {
       order.status='SUBMITTED';
+      order.details.checklistHistory=[{version:1,reference:'DEMO-CHECK-1'}];
       order.fulfillment={ kind:'synthetic-application-reference',reference:'DEMO-VISA-'+order.id };
     } else {
       order.status='CONFIRMED';
@@ -149,6 +152,49 @@ class TravelDomain {
     return { processed:true,duplicate:false,order:clone(order) };
   }
 
+  provision(id){
+    const o=this.record(id).order;
+    if(o.type!=='esim'||!o.details.deferredProvisioning)fail(409,'provision_not_allowed');
+    if(['ISSUED','ACTIVATED'].includes(o.status))return {duplicate:true,order:clone(o)};
+    if(o.status!=='PAID_PENDING_PROVISION'||!this.ledger.has(id))fail(409,'invalid_status_transition');
+    o.status='ISSUED';o.fulfillment={kind:'synthetic-esim-reference',reference:'DEMO-ESIM-'+id,quantity:o.quantity};
+    return {duplicate:false,order:clone(o)};
+  }
+  // Independent synthetic statement; signed fixture records a capture without delivering its callback.
+  recordGatewayCapture(event,raw){
+    if(!event||typeof event.eventId!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(event.eventId)||typeof event.orderId!=='string'||!integer(event.amount,1,Number.MAX_SAFE_INTEGER)||event.status!=='PAID')fail(400,'invalid_payment_event');
+    const o=this.record(event.orderId).order;
+    const clean={eventId:event.eventId,orderId:event.orderId,amount:event.amount,status:'PAID'};
+    const prior=this.gatewayEvents.get(clean.eventId);
+    if(prior){if(prior.raw!==raw)fail(409,'event_id_conflict');return {duplicate:true,event:clone(prior.event)};}
+    if(o.status!=='PENDING_PAYMENT'||[...this.gatewayEvents.values()].some(x=>x.event.orderId===o.id))fail(409,'capture_already_recorded');
+    this.gatewayEvents.set(clean.eventId,{event:clean,raw});return {duplicate:false,event:clone(clean)};
+  }
+  reconcileGateway(id){
+    const o=this.record(id).order,entry=[...this.gatewayEvents.values()].find(e=>e.event.orderId===id),l=this.ledger.get(id);
+    if(!entry)return {orderId:id,status:'NO_STATEMENT',recovered:false};
+    const statement=entry.event;
+    if(statement.amount!==o.amount)return {orderId:id,status:'AMOUNT_MISMATCH',recovered:false,expected:o.amount,gatewayAmount:statement.amount};
+    if(l)return {orderId:id,status:l.captured===statement.amount?'MATCHED':'AMOUNT_MISMATCH',recovered:false,gatewayAmount:statement.amount};
+    if(o.status!=='PENDING_PAYMENT')return {orderId:id,status:'STATE_MISMATCH',recovered:false};
+    this.pay(statement,entry.raw);
+    return {orderId:id,status:'MISSING_CALLBACK_RECOVERED',recovered:true,gatewayAmount:statement.amount};
+  }
+  operatorCancel(payload){
+    const p=this.product(payload?.productId);
+    if(p.type!=='tour'||![p.departure,p.id==='TOUR-HALONG-01'?'2027-03-22':'2027-03-23'].includes(payload.departure))fail(400,'invalid_departure');
+    const key=p.id+':'+payload.departure;
+    if(this.cancelledDepartures.has(key))return {duplicate:true,affected:0};
+    this.cancelledDepartures.set(key,true);
+    let affected=0;
+    for(const r of this.orders.values()){
+      const o=r.order;
+      if(o.productId!==p.id||o.details.departure!==payload.departure)continue;
+      if(o.status==='CONFIRMED'){this.refund(o.id);affected++;}
+      else if(o.status==='PENDING_PAYMENT'){this.cancel(o.id);affected++;}
+    }
+    return {duplicate:false,affected};
+  }
   cancel(id) {
     const r=this.record(id);
     if (!['PENDING_PAYMENT','PAYMENT_FAILED'].includes(r.order.status)) fail(409,'invalid_status_transition');
@@ -193,6 +239,8 @@ class TravelDomain {
     const o=this.record(id).order;
     if(o.type!=='visa'||o.status!=='SUBMITTED')fail(409,'invalid_status_transition');
     if(!payload||payload.documentsReady!==true||typeof payload.checklistReference!=='string'||!/^DEMO-[A-Z0-9-]{1,24}$/.test(payload.checklistReference))fail(400,'invalid_checklist');
+    const history=o.details.checklistHistory??=[{version:1,reference:'DEMO-CHECK-1'}];
+    if(history.at(-1).reference!==payload.checklistReference)history.push({version:history.length+1,reference:payload.checklistReference});
     o.details.checklistReference=payload.checklistReference;return clone(o);
   }
   activate(id) {
@@ -228,7 +276,9 @@ class TravelDomain {
   withdraw(id) {
     const o=this.record(id).order;
     if(o.type!=='visa'||o.status!=='SUBMITTED')fail(409,'invalid_status_transition');
-    o.status='WITHDRAWN';return clone(o);
+    const r=this.record(id),l=this.ledger.get(id);if(!l)fail(409,'payment_not_captured');
+    const fee=Math.floor(l.captured/5),refund=l.captured-fee;l.refunds.push({reference:'WITHDRAW-'+id,amount:refund});
+    o.withdrawal={policy:'DEMO_20_PERCENT',fee,refund};o.status='WITHDRAWN';this.release(r);return clone(o);
   }
   usage(id) {
     const o=this.record(id).order;
@@ -243,7 +293,7 @@ class TravelDomain {
     this.release(r);
     let next;
     try {
-      next=this.calculate({...payload,productId:o.productId,quantity:o.quantity,guests:o.details.guests});
+      next=this.calculate({...payload,productId:o.productId,quantity:o.quantity,guests:o.details.guests,promoCode:o.promoCode});
       if(next.quote.amount!==o.amount)fail(409,'price_difference_requires_payment');
     } catch(e) {
       for(const key of r.keys)this.stock.set(key,this.available(key,r.capacity)-o.quantity);
@@ -261,7 +311,7 @@ class TravelDomain {
     let next;
     try{
       const input=o.type==='hotel'?{productId:o.productId,quantity:oldQuantity,guests:o.details.guests,checkIn:payload.checkIn,checkOut:payload.checkOut}:{productId:o.productId,quantity:payload.quantity??oldQuantity,departure:payload.departure??o.details.departure};
-      next=this.calculate(input);
+      next=this.calculate({...input,promoCode:o.promoCode});
       const difference=next.quote.amount-o.amount;
       if(payload.demoPaidDifference!==Math.max(0,difference))fail(422,'amount_mismatch');
       if(difference<0)l.refunds.push({reference:'CHANGE-'+randomUUID(),amount:-difference});
@@ -273,6 +323,7 @@ class TravelDomain {
     for(const key of next.keys)this.stock.set(key,this.available(key,r.capacity)-next.quote.quantity);
     r.keys=next.keys;r.reserved=true;
     o.quantity=next.quote.quantity;o.amount=next.quote.amount;o.details=next.quote.details;
+    if(next.quote.promoCode){o.subtotal=next.quote.subtotal;o.discount=next.quote.discount;}
     return clone(o);
   }
   cancellationQuote(id){

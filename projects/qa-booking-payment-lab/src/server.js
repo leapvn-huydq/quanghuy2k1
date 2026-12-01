@@ -69,7 +69,7 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
         const owner=accounts.require(req.headers.authorization);
         const type=url.searchParams.get('type'),status=url.searchParams.get('status');
         if(type&&!['hotel','esim','visa','tour'].includes(type))throw new ApiError(400,'invalid_product_type');
-        if(status&&!['PENDING_PAYMENT','PAYMENT_FAILED','CONFIRMED','CANCELLED','REFUNDED','ISSUED','ACTIVATED','EXPIRED','SUBMITTED','APPROVED','REJECTED','WITHDRAWN'].includes(status))throw new ApiError(400,'invalid_order_status');
+        if(status&&!['PENDING_PAYMENT','PAYMENT_FAILED','CONFIRMED','CANCELLED','REFUNDED','ISSUED','ACTIVATED','EXPIRED','SUBMITTED','APPROVED','REJECTED','WITHDRAWN','PAID_PENDING_PROVISION','CANCELLED_WITH_FEE'].includes(status))throw new ApiError(400,'invalid_order_status');
         return send(res,200,{orders:[...travel.orders.values()].filter(r=>r.ownerId===owner&&(!type||r.order.type===type)&&(!status||r.order.status===status)).map(r=>travel.get(r.order.id))});
       }
       // Separate multi-product sandbox; original flight API remains unchanged.
@@ -99,10 +99,20 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
         const event={eventId:'demo_'+randomUUID(),orderId:order.id,amount:order.amount,status:json.status};
         return send(res,200,travel.pay(event,JSON.stringify(event)));
       }
-      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend|topup|consume|expire|withdraw|partial-refund|reconciliation|cancel-unused|amend-visa|voucher|change-reservation|cancellation-quote|cancel-with-fee))?$/.exec(url.pathname);
+      if(req.method==='POST'&&['/api/travel/demo/gateway-capture','/api/travel/demo/operator-cancel'].includes(url.pathname)){
+        const {raw,json}=await readBody(req);
+        if(!verifySignature(raw,req.headers['x-demo-signature'],webhookSecret))throw new ApiError(401,'invalid_signature');
+        return send(res,200,url.pathname.endsWith('gateway-capture')?travel.recordGatewayCapture(json,raw):travel.operatorCancel(json));
+      }
+      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend|topup|consume|expire|withdraw|partial-refund|reconciliation|cancel-unused|amend-visa|voucher|change-reservation|cancellation-quote|cancel-with-fee|provision|reconcile-gateway))?$/.exec(url.pathname);
       if (travelMatch) {
         const [,id,action]=travelMatch;
         authorize(req,id);
+        if(req.method==='POST'&&action==='provision'){
+          await partnerResponse(url.searchParams.get('scenario')||'success',null);
+          return send(res,200,travel.provision(id));
+        }
+        if(req.method==='POST'&&action==='reconcile-gateway')return send(res,200,travel.reconcileGateway(id));
         if(req.method==='POST' && action==='change-reservation')return send(res,200,travel.changeReservation(id,(await readBody(req)).json));
         if(req.method==='GET' && action==='cancellation-quote')return send(res,200,travel.cancellationQuote(id));
         if(req.method==='POST' && action==='cancel-with-fee')return send(res,200,travel.cancelWithFee(id));
