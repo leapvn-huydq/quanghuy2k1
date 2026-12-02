@@ -47,8 +47,8 @@ Worked with Playwright/Node.js test suites, regression and release-validation sc
 
 ## Featured personal project
 
-[**Booking & Payment QA Automation Lab**](projects/qa-booking-payment-lab/README.md)  
-Built an independent synthetic booking/payment sandbox and QA suite: 55 native API/domain cases and 10 Playwright Test scenarios, page objects, isolated fixtures, cross-browser CI and failure diagnostics, manual QA plan/scenarios/cases/RTM, reproducible reports, CI and Cursor/Claude guidelines.
+[**B2C Travel & Services QA Lab**](projects/qa-booking-payment-lab/README.md)  
+Built an independent synthetic booking/payment sandbox and QA suite: 96-case catalog, Node.js API/domain tests and Playwright cross-browser scenarios, page objects, isolated fixtures, cross-browser CI and failure diagnostics, manual QA plan/scenarios/cases/RTM, reproducible reports, CI and Cursor/Claude guidelines.
 
 ## Education
 

@@ -10,7 +10,7 @@ Based in Ho Chi Minh City, Vietnam. I focus on translating complex business requ
 
 **Email:** [duonghuy0304@gmail.com](mailto:duonghuy0304@gmail.com)  
 **Resume:** [Professional background](resume.md)  
-**Featured project:** [Booking & Payment QA Automation Lab](projects/qa-booking-payment-lab/README.md)
+**Featured project:** [B2C Travel & Services QA Lab](projects/qa-booking-payment-lab/README.md)
 
 ## What I do
 
@@ -22,7 +22,7 @@ Based in Ho Chi Minh City, Vietnam. I focus on translating complex business requ
 
 ## Featured personal project
 
-### [Booking & Payment QA Automation Lab](projects/qa-booking-payment-lab/README.md)
+### [B2C Travel & Services QA Lab](projects/qa-booking-payment-lab/README.md)
 
 **Original fictional booking/payment application + QA portfolio**
 
@@ -30,12 +30,12 @@ A local-only test environment with booking, cancellation, mock payment callbacks
 
 | Area | Scope |
 | --- | --- |
-| Business rules | Offer, booking, inventory, payment, cancel and refund state transitions |
-| Automation | 55 native API/domain cases; 10 Playwright Test scenarios across Chromium, Firefox and WebKit |
+| Business rules | Flight, hotel, eSIM, visa, tour, account, order history, payment and after-sales |
+| Automation | 96-case requirements catalog; native API/domain and Playwright regression across Chromium, Firefox and WebKit |
 | Manual QA evidence | Test plan, scenarios, test cases, defect template, RTM, execution and release report |
 | Process improvements | Cursor rules/skills, Claude Code instructions and optional MCP sample |
 
-> Historical v1 baseline: CI verified **55/55 API/domain tests and 8/8 Playwright UI tests** on Ubuntu 24.04 ([successful run](https://github.com/leapvn-huydq/quanghuy2k1/actions/runs/45923262100)). For current v2 execution results, see [CI runs](https://github.com/leapvn-huydq/quanghuy2k1/actions). No airline, gateway, or customer systems are accessed.
+> Historical v1 baseline: CI verified **55/55 API/domain tests and 8/8 Playwright UI tests** on Ubuntu 24.04 ([successful run](https://github.com/leapvn-huydq/quanghuy2k1/actions/runs/45923262100)). For current execution results, see [CI runs](https://github.com/leapvn-huydq/quanghuy2k1/actions). No airline, gateway, or customer systems are accessed.
 
 [Explore source, setup and documentation](projects/qa-booking-payment-lab/README.md)
 
