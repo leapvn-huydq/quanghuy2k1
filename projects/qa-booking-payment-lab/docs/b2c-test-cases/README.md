@@ -18,3 +18,8 @@ For every case start a fresh local server unless the steps explicitly require sh
 | **Total** | **96** | **54** | **42** | |
 
 P0 = critical revenue, inventory, security or state integrity; P1 = major customer journey or usability. Execution requires recording build SHA, environment, evidence and actual result. See [CSV catalog](test-cases.csv).
+
+
+## V4 execution evidence
+
+The table above records the original requirements baseline, not the current implementation inventory. Advanced cases have API coverage in V4, not necessarily a customer-facing UI. Use `qa-catalog-api`, `qa-catalog-ui-chromium`, `qa-catalog-ui-firefox`, `qa-catalog-ui-webkit` and `qa-catalog-unified` from the same GitHub Actions run for actual automated results. The unified gate requires all 96 catalog IDs to have passing mapped assertions and all regression jobs to succeed. Never equate this with 96 manually executed cases or comprehensive real-provider coverage.

@@ -29,4 +29,5 @@ For a real request to `/api/payments/webhook`, calculate HMAC SHA-256 over the *
 
 - HTTP status correctly indicates success/error, with `{error: '<code>'}` for errors.
 - IDs are random UUIDs and not associated with real customer bookings.
-- No auth, persistence or multi-tenant isolation is implemented, by design; bind localhost only.
+- The travel API supports optional synthetic bearer sessions and local SQLite snapshots. Legacy flight bookings and guest orders remain local demo flows. These are not production-ready security controls; bind localhost only.
+- [Machine-readable OpenAPI contract](openapi.json) covers the current JSON routes and request fields; import into Swagger Editor or Postman. Response bodies are intentionally summarized rather than a complete strict schema.

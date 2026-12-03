@@ -45,6 +45,14 @@ jobs:
             projects/qa-booking-payment-lab/reports/last-run.*
             projects/qa-booking-payment-lab/reports/catalog-run.*
           retention-days: 30
+      - name: Upload catalog API result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-catalog-api
+          path: projects/qa-booking-payment-lab/reports/catalog-run.json
+          if-no-files-found: error
+          retention-days: 30
   playwright-ui:
     name: Browser regression (${{ matrix.browser }})
     runs-on: ubuntu-24.04
@@ -80,6 +88,14 @@ jobs:
             projects/qa-booking-payment-lab/reports/ui-results.json
             projects/qa-booking-payment-lab/reports/demo-booking.png
           retention-days: 30
+      - name: Upload catalog browser result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-catalog-ui-${{ matrix.browser }}
+          path: projects/qa-booking-payment-lab/reports/ui-results.json
+          if-no-files-found: error
+          retention-days: 30
   stability:
     name: Chromium repeatability (3 runs, zero retries)
     runs-on: ubuntu-24.04
@@ -104,4 +120,33 @@ jobs:
             projects/qa-booking-payment-lab/test-results/
             projects/qa-booking-payment-lab/reports/ui-junit.xml
             projects/qa-booking-payment-lab/reports/ui-results.json
+          retention-days: 30
+  catalog-summary:
+    name: Unified 96-case catalog evidence
+    needs: [api-domain, playwright-ui, stability]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qa-catalog-*
+          path: projects/qa-booking-payment-lab/reports/catalog-evidence
+      - name: Reconcile API and all three browser results
+        env:
+          NATIVE_RESULT: ${{ needs.api-domain.result }}
+          BROWSER_RESULT: ${{ needs.playwright-ui.result }}
+          STABILITY_RESULT: ${{ needs.stability.result }}
+        run: node scripts/catalog-summary.js
+      - name: Upload unified catalog evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-catalog-unified
+          path: projects/qa-booking-payment-lab/reports/catalog-summary.*
+          if-no-files-found: error
           retention-days: 30

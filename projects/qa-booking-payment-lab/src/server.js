@@ -69,12 +69,12 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
         const owner=accounts.require(req.headers.authorization);
         const type=url.searchParams.get('type'),status=url.searchParams.get('status');
         if(type&&!['hotel','esim','visa','tour'].includes(type))throw new ApiError(400,'invalid_product_type');
-        if(status&&!['PENDING_PAYMENT','PAYMENT_FAILED','CONFIRMED','CANCELLED','REFUNDED','ISSUED','ACTIVATED','EXPIRED','SUBMITTED','APPROVED','REJECTED','WITHDRAWN'].includes(status))throw new ApiError(400,'invalid_order_status');
+        if(status&&!['PENDING_PAYMENT','PAYMENT_FAILED','CONFIRMED','CANCELLED','REFUNDED','ISSUED','ACTIVATED','EXPIRED','SUBMITTED','APPROVED','REJECTED','WITHDRAWN','PAID_PENDING_PROVISION','CANCELLED_WITH_FEE'].includes(status))throw new ApiError(400,'invalid_order_status');
         return send(res,200,{orders:[...travel.orders.values()].filter(r=>r.ownerId===owner&&(!type||r.order.type===type)&&(!status||r.order.status===status)).map(r=>travel.get(r.order.id))});
       }
       // Separate multi-product sandbox; original flight API remains unchanged.
       if (req.method === 'GET' && url.pathname === '/api/travel/products') {
-        return send(res,200,await partnerResponse(url.searchParams.get('scenario') || 'success',{products:travel.list(url.searchParams.get('type'),url.searchParams.get('q') || '')}));
+        return send(res,200,await partnerResponse(url.searchParams.get('scenario') || 'success',{products:travel.list(url.searchParams.get('type'),url.searchParams.get('q') || '',{roomType:url.searchParams.get('roomType'),meal:url.searchParams.get('meal')})}));
       }
       if (req.method === 'POST' && url.pathname === '/api/travel/quote') {
         return send(res,200,travel.quote((await readBody(req)).json));
@@ -99,10 +99,20 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
         const event={eventId:'demo_'+randomUUID(),orderId:order.id,amount:order.amount,status:json.status};
         return send(res,200,travel.pay(event,JSON.stringify(event)));
       }
-      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend|topup|consume|expire|withdraw|partial-refund|reconciliation|cancel-unused|amend-visa|voucher|change-reservation|cancellation-quote|cancel-with-fee))?$/.exec(url.pathname);
+      if(req.method==='POST'&&['/api/travel/demo/gateway-capture','/api/travel/demo/operator-cancel'].includes(url.pathname)){
+        const {raw,json}=await readBody(req);
+        if(!verifySignature(raw,req.headers['x-demo-signature'],webhookSecret))throw new ApiError(401,'invalid_signature');
+        return send(res,200,url.pathname.endsWith('gateway-capture')?travel.recordGatewayCapture(json,raw):travel.operatorCancel(json));
+      }
+      const travelMatch=/^\/api\/travel\/orders\/([a-zA-Z0-9-]+)(?:\/(cancel|refund|review|activate|usage|amend|topup|consume|expire|withdraw|partial-refund|reconciliation|cancel-unused|amend-visa|voucher|change-reservation|cancellation-quote|cancel-with-fee|provision|reconcile-gateway))?$/.exec(url.pathname);
       if (travelMatch) {
         const [,id,action]=travelMatch;
         authorize(req,id);
+        if(req.method==='POST'&&action==='provision'){
+          await partnerResponse(url.searchParams.get('scenario')||'success',null);
+          return send(res,200,travel.provision(id));
+        }
+        if(req.method==='POST'&&action==='reconcile-gateway')return send(res,200,travel.reconcileGateway(id));
         if(req.method==='POST' && action==='change-reservation')return send(res,200,travel.changeReservation(id,(await readBody(req)).json));
         if(req.method==='GET' && action==='cancellation-quote')return send(res,200,travel.cancellationQuote(id));
         if(req.method==='POST' && action==='cancel-with-fee')return send(res,200,travel.cancelWithFee(id));
@@ -135,6 +145,10 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
           return send(res,200,travel.reviewVisa(id,json?.decision));
         }
       }
+      if(req.method==='POST'&&url.pathname==='/api/flights/search')return send(res,200,domain.searchFlights((await readBody(req)).json));
+      if(req.method==='POST'&&url.pathname==='/api/flights/reprice')return send(res,200,domain.reprice((await readBody(req)).json,now()));
+      const flightLedger=/^\/api\/bookings\/([a-zA-Z0-9-]+)\/reconciliation$/.exec(url.pathname);
+      if(req.method==='GET'&&flightLedger)return send(res,200,domain.flightReconciliation(flightLedger[1]));
       if (req.method === 'GET' && url.pathname === '/api/offers') {
         const scenario = url.searchParams.get('scenario') || 'success';
         if (scenario === 'unavailable') throw new ApiError(503, 'partner_unavailable');
@@ -144,7 +158,7 @@ function createAppServer({ webhookSecret = 'DEMO_ONLY_CHANGE_ME', now=Date.now, 
       }
       if (req.method === 'POST' && url.pathname === '/api/bookings') {
         const { json } = await readBody(req);
-        return send(res, 201, domain.createBooking(json));
+        return send(res, 201, domain.createBooking(json,now()));
       }
       const ticketMatch=/^\/api\/bookings\/([a-zA-Z0-9-]+)\/(issue|void|reissue-quote|reissue-confirm)$/.exec(url.pathname);
       if(req.method==='POST' && ticketMatch)return send(res,200,domain.ticketAction(ticketMatch[1],ticketMatch[2],(await readBody(req)).json,now()));

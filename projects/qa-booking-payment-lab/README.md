@@ -176,3 +176,8 @@ Optional single-process travel persistence: `DEMO_DB_PATH=/tmp/qa-travel.sqlite 
 ### Manual catalog execution and evidence
 
 `node scripts/catalog-runner.js` executes the complete native API/domain suite once, joins exact test IDs (and a small explicit legacy mapping) to all 96 manual rows, and writes TAP, JSON and Markdown evidence. `PASS` is mapped assertion success, `PARTIAL_PASS` explicitly marks a scope gap, `UI_SEPARATE` points to browser artifacts, and `BLOCKED_FEATURE` / `NOT_AUTOMATED` are not passes. Browser catalog tests use the same manual IDs in Playwright JSON/JUnit reports. The original CSV remains a baseline requirements catalog; the generated report is the execution record. No 100% coverage or manual execution is claimed.
+
+
+### V4 catalog completion and evidence
+
+V4 adds synthetic alternate flight search, round-trip date validation, fare acceptance and flight ledger; room/meal filtering and promotions; deferred eSIM provisioning/retry, visa checklist revisions and withdrawal fee, signed tour operator cancellation, and signed gateway statement reconciliation. Advanced flows are primarily API-tested; the browser demo intentionally exposes a smaller selection of customer journeys. Import [OpenAPI JSON](docs/openapi.json) into Swagger Editor or Postman; no external service is required for the local API. CI now joins the 87 API-layer catalog rows and nine browser-layer rows using exact case IDs, same-run artifacts and all three browser results. The final `qa-catalog-unified` artifact contains the SHA, statuses, browser evidence and CI gates. The CSV remains the manual baseline; `Not Run` is not overwritten by automated execution. A passing catalog is not full end-to-end product coverage or production sign-off.
